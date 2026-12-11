@@ -14,6 +14,9 @@
 
 """Versions command implementation."""
 
+import sys
+from pylynk.api.writes import WriteError
+
 from pylynk.formatters.json_formatter import format_json
 from pylynk.formatters.table_formatter import format_versions_table
 from pylynk.formatters.csv_formatter import format_versions_csv
@@ -32,11 +35,12 @@ def execute(api_client, config):
     Returns:
         int: Exit code (0 for success, 1 for error)
     """
-    if not api_client.resolve_product_env(config.prod, config.env):
-        print('Could not resolve product or environment')
+    try:
+        environment = api_client.write_environment(config.prod, config.env)
+        versions = api_client.write_versions(environment['id'])
+    except WriteError as exc:
+        print(f'Error: {exc}', file=sys.stderr)
         return 1
-
-    versions = api_client.get_versions(config.prod_id, config.env_id)
 
     if not versions:
         print('No versions found')

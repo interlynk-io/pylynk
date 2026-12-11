@@ -249,7 +249,9 @@ pylynk vers create --envId ENV_ID --ver "1.0.0" --name "my-app" --output json
 
 Environment defaults to `default`; the primary component defaults to the product
 name and `application` kind. Creates a CycloneDX JSON SBOM and then its primary
-component. Returns version/SBOM, environment, and primary-component IDs. If primary
+component. New versions are drafts and immediately appear in `pylynk vers` and
+can be selected by name for part attachment and component copying. Returns
+version/SBOM, environment, and primary-component IDs. If primary
 component creation fails, exits nonzero and prints the recoverable SBOM ID (also
 in a JSON `partial` result). Do not blindly retry creation after a partial failure.
 A product ID identifies the container; an environment ID identifies a project;

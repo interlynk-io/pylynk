@@ -86,9 +86,10 @@ class VersionCreateTests(unittest.TestCase):
 class PartTests(unittest.TestCase):
     def setUp(self):
         self.client = LynkAPIClient(SimpleNamespace())
-        self.client.write_environment = Mock(return_value={'id': 'env', 'sboms': [
+        self.client.write_environment = Mock(return_value={'id': 'env'})
+        self.client.write_versions = Mock(return_value=[
             {'id': 'old', 'primaryComponent': {'version': '1'}},
-            {'id': 'new', 'primaryComponent': {'version': '2'}}]})
+            {'id': 'new', 'primaryComponent': {'version': '2'}}])
 
     def test_explicit_version_and_default_env(self):
         self.assertEqual(self.client.write_version('app', version='1'), 'old')
@@ -101,7 +102,7 @@ class PartTests(unittest.TestCase):
             self.client.write_version('app', version_id='id')
 
     def test_ambiguous_version(self):
-        self.client.write_environment.return_value['sboms'].append(
+        self.client.write_versions.return_value.append(
             {'id': 'duplicate', 'primaryComponent': {'version': '1'}})
         with self.assertRaises(WriteError):
             self.client.write_version('app', version='1')
@@ -228,3 +229,33 @@ class WriteFailureTests(unittest.TestCase):
         with self.assertRaises(WriteError):
             client.copy_component('target', source_version_id='source', name='lib')
         client._write.assert_not_called()
+
+
+class DraftVersionTests(unittest.TestCase):
+    def test_paginated_drafts_resolve_by_name(self):
+        client = LynkAPIClient(SimpleNamespace())
+        client.write_environment = Mock(return_value={'id': 'env'})
+        client._make_request = Mock(side_effect=[
+            {'data': {'project': {'sbomVersions': {
+                'nodes': [{'id': 'old', 'lifecycle': 'archived', 'primaryComponent': {'version': '1'}}],
+                'pageInfo': {'hasNextPage': True, 'endCursor': 'next'}}}}},
+            {'data': {'project': {'sbomVersions': {
+                'nodes': [{'id': 'draft', 'lifecycle': 'draft', 'primaryComponent': {'version': '1'}}],
+                'pageInfo': {'hasNextPage': False}}}}}])
+        self.assertEqual(client.write_version('app', version='1'), 'draft')
+        self.assertEqual(client._make_request.call_args.args[1]['after'], 'next')
+
+    def test_listing_includes_created_drafts(self):
+        from pylynk.cli.commands import versions
+        import json
+        client = Mock()
+        client.write_environment.return_value = {'id': 'env'}
+        client.write_versions.return_value = [{'id': 'draft', 'primaryComponent': {'name': 'app', 'version': '1'}}]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = versions.execute(client, SimpleNamespace(prod='app', env=None, output_format='json'))
+        self.assertEqual(result, 0)
+        self.assertIn('draft', output.getvalue())
+        self.assertIsInstance(json.loads(output.getvalue()), list)
+        client.write_environment.assert_called_once_with('app', None)
+        client.write_versions.assert_called_once_with('env')

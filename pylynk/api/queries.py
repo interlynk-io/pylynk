@@ -474,7 +474,7 @@ WRITE_ENVIRONMENTS = """
 query WriteEnvironments($id: Uuid!, $after: String) {
   projectGroup(id: $id) {
     projects(first: 100, after: $after) {
-      nodes { id name sboms { id primaryComponent { version } } }
+      nodes { id name }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -501,6 +501,21 @@ query CopyComponents($sbomId: Uuid!, $after: String) {
     components(sbomId: $sbomId, includeParts: false, first: 100, after: $after) {
       nodes {
 """ + COPY_COMPONENT_FIELDS + """
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"""
+
+
+WRITE_VERSIONS = """
+query WriteVersions($id: Uuid!, $after: String) {
+  project(id: $id) {
+    sbomVersions(first: 100, after: $after) {
+      nodes {
+        id lifecycle updatedAt
+        primaryComponent { id name version }
       }
       pageInfo { hasNextPage endCursor }
     }

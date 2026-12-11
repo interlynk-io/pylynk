@@ -100,6 +100,14 @@ class WriteOperations:
         return {'versionId': sbom['id'], 'environmentId': environment_id,
                 'primaryComponentId': component['id'], 'version': version}
 
+    def write_versions(self, environment_id):
+        """Include drafts so manually created versions are immediately addressable."""
+        versions = self._connection(
+            queries.WRITE_VERSIONS, 'WriteVersions', {'id': environment_id},
+            lambda data: (data.get('project') or {}).get('sbomVersions'))
+        return [version for version in versions
+                if version.get('lifecycle') not in ('archived', 'deleting')]
+
     def write_version(self, product=None, environment=None, version=None, version_id=None):
         if version_id:
             if any(value is not None for value in (product, environment, version)):
@@ -108,7 +116,7 @@ class WriteOperations:
         if not version or not version.strip():
             raise WriteError("An explicit version label or ID is required; latest is never selected")
         env = self.write_environment(product, environment)
-        matches = [s for s in env.get('sboms', [])
+        matches = [s for s in self.write_versions(env['id'])
                    if (s.get('primaryComponent') or {}).get('version') == version]
         return self._unique(matches, f"version named {version!r}")['id']
 
