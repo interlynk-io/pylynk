@@ -121,7 +121,7 @@ query GetProductsLite($first: Int) {
 
 # Query to download an SBOM (current server format)
 SBOM_DOWNLOAD = """
-query downloadSbom($projectId: Uuid!, $sbomId: Uuid!, $includeVulns: Boolean,
+query downloadSbom($projectId: Uuid, $sbomId: Uuid!, $includeVulns: Boolean,
                    $spec: SbomSpec, $original: Boolean, $package: Boolean,
                    $lite: Boolean, $excludeParts: Boolean,
                    $supportLevelOnly: Boolean, $includeSupportStatus: Boolean,

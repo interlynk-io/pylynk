@@ -406,7 +406,7 @@ class LynkAPIClient(WriteOperations):
         Download an SBOM from the API.
 
         Args:
-            env_id (str): Environment ID (projectId) - required
+            env_id (str): Optional environment ID (projectId) to constrain the lookup
             ver_id (str): Version ID (sbomId) - required
             include_vulns (bool): Include vulnerabilities in download
             spec (str): SBOM specification (SPDX or CycloneDX)
@@ -424,16 +424,14 @@ class LynkAPIClient(WriteOperations):
         Returns:
             tuple: (content, content_type, filename) or (None, None, None) if error
         """
-        # Validate required IDs
-        if not ver_id or not env_id:
-            print('Error: Both version ID and environment ID are required for download')
+        # A version ID uniquely identifies the SBOM; names resolve to both IDs.
+        if not ver_id:
+            print('Error: Version ID is required for download')
             return None, None, None
 
-        # Build variables - the query requires projectId and sbomId
-        variables = {
-            "projectId": env_id,
-            "sbomId": ver_id
-        }
+        variables = {"sbomId": ver_id}
+        if env_id:
+            variables["projectId"] = env_id
 
         # Add optional parameters
         if include_vulns:
