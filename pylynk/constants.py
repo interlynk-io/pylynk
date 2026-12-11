@@ -167,3 +167,10 @@ DEFAULT_VULN_COLUMNS = ['id', 'part_name', 'part_version', 'component_name', 'co
 VULN_META_COLUMNS = ['severity', 'kev', 'cvss', 'cvss_vector', 'epss', 'cwe']
 VEX_COLUMNS = ['status', 'details', 'justification', 'action_statement', 'impact_statement', 'response']
 TIMESTAMP_COLUMNS = ['assigned', 'published', 'last_modified', 'updated']
+
+# Matches the backend Component::SUPPORTED_KINDS for manually created components.
+COMPONENT_KINDS = (
+    'application', 'library', 'container', 'operating-system', 'platform',
+    'framework', 'firmware', 'device', 'model', 'file', 'data', 'bom',
+    'cryptographic-asset', 'other',
+)

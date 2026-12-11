@@ -17,7 +17,7 @@
 import argparse
 import sys
 
-from pylynk.constants import DEFAULT_GATE_TIMEOUT, DEFAULT_GATE_POLL_INTERVAL
+from pylynk.constants import DEFAULT_GATE_TIMEOUT, DEFAULT_GATE_POLL_INTERVAL, COMPONENT_KINDS
 
 
 class CustomArgumentParser(argparse.ArgumentParser):
@@ -158,6 +158,15 @@ def add_version_arguments(parser, required=True):
     version_group.add_argument("--verId", help="Version ID")
 
 
+def add_write_target_arguments(parser, prefix='', id_flag='--verId'):
+    """Names are preferred; IDs are optional shortcuts. Validate combinations before writes."""
+    parser.add_argument(f'--{prefix}prod', help='Product name')
+    parser.add_argument(f'--{prefix}env', help='Environment name (default: default)')
+    versions = parser.add_mutually_exclusive_group(required=True)
+    versions.add_argument(f'--{prefix}ver', help='Explicit version label')
+    versions.add_argument(id_flag, help='Version/SBOM ID')
+
+
 def add_vex_target_arguments(parser):
     """Add product/version targeting arguments for VEX commands."""
     add_product_arguments(parser, required=False)
@@ -245,6 +254,15 @@ Examples:
     )
     add_output_format_group(products_parser)
     add_human_time_argument(products_parser)
+    product_actions = products_parser.add_subparsers(dest='write_action')
+    product_create = product_actions.add_parser(
+        'create', help='Create a product and its standard environments',
+        epilog='Example: pylynk prods create --name my-app',
+        parents=[_create_base_parser()])
+    product_create.add_argument('--name', required=True, help='New product name')
+    product_create.add_argument('--description', help='Product description')
+    add_output_format_group(product_create, include_csv=False)
+
 
     # Versions command
     vers_epilog = '''
@@ -262,10 +280,58 @@ Examples:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         parents=[_create_base_parser()]
     )
-    add_product_arguments(vers_parser)
+    add_product_arguments(vers_parser, required=False)
     add_environment_argument(vers_parser)
     add_output_format_group(vers_parser)
     add_human_time_argument(vers_parser)
+    version_actions = vers_parser.add_subparsers(dest='write_action')
+    version_create = version_actions.add_parser(
+        'create', help='Create a version without uploading an SBOM',
+        epilog='Example: pylynk vers create --prod my-app --ver 1.0.0 --finalize',
+        parents=[_create_base_parser()])
+    target = version_create.add_mutually_exclusive_group(required=True)
+    target.add_argument('--prod', help='Product name')
+    target.add_argument('--envId', help='Environment ID (requires --name)')
+    version_create.add_argument('--env', help='Environment name (default: default)')
+    version_create.add_argument('--ver', required=True, help='New version label')
+    version_create.add_argument('--name', help='Primary component name (default: product name)')
+    version_create.add_argument('--kind', default='application', type=str.lower, choices=COMPONENT_KINDS, help='Component kind (default: application)')
+    version_create.add_argument('--replace', action='store_true',
+                                help='Explicitly replace an existing version with this label')
+    version_create.add_argument('--finalize', action='store_true',
+                                help='Finalize after creating the primary component (default: leave as draft)')
+    add_output_format_group(version_create, include_csv=False)
+
+
+    parts_parser = subparsers.add_parser('parts', help='Manage version parts')
+    part_actions = parts_parser.add_subparsers(dest='write_action', required=True)
+    part_add = part_actions.add_parser(
+        'add', help='Attach an existing version as a part',
+        epilog='Example: pylynk parts add --prod my-app --ver 1.0 --part-prod library --part-ver 2.0',
+        parents=[_create_base_parser()])
+    add_write_target_arguments(part_add)
+    add_write_target_arguments(part_add, 'part-', '--partId')
+    add_output_format_group(part_add, include_csv=False)
+
+    components_parser = subparsers.add_parser('components', help='Copy individual components')
+    component_actions = components_parser.add_subparsers(dest='write_action', required=True)
+    component_copy = component_actions.add_parser(
+        'copy', help='Copy one component into an explicitly selected version',
+        epilog='Example: pylynk components copy --prod my-app --ver 1 --from-prod reference --from-ver 2 --component openssl',
+        parents=[_create_base_parser()])
+    add_write_target_arguments(component_copy)
+    component_copy.add_argument('--from-prod', help='Source product name')
+    component_copy.add_argument('--from-env', help='Source environment (default: default)')
+    source_version = component_copy.add_mutually_exclusive_group()
+    source_version.add_argument('--from-ver', help='Source version label')
+    source_version.add_argument('--from-verId', help='Source version/SBOM ID')
+    component_selector = component_copy.add_mutually_exclusive_group(required=True)
+    component_selector.add_argument('--component', help='Exact source component name')
+    component_selector.add_argument('--componentId', help='Source component ID')
+    component_copy.add_argument('--component-version', help='Component version to disambiguate its name')
+    component_copy.add_argument('--check-duplicate', action='store_true',
+                                help='Reject copying a name/version already present directly in the target')
+    add_output_format_group(component_copy, include_csv=False)
 
     # Status command
     status_epilog = '''

@@ -135,3 +135,40 @@ mutation UpdateBulkCompVex(
   }
 }
 """
+
+
+PRODUCT_CREATE = """
+mutation CreateProduct($input: ProjectGroupCreateInput!) {
+  projectGroupCreate(input: $input) {
+    projectGroup { id name environments: projects { nodes { id name } } }
+    errors
+  }
+}
+"""
+
+
+SBOM_CREATE = """
+mutation CreateVersion($input: SbomCreateInput!) {
+  sbomCreate(input: $input) { sbom { id } errors }
+}
+"""
+
+COMPONENT_CREATE = """
+mutation CreateComponent($input: ComponentCreateInput!) {
+  componentCreate(input: $input) { component { id name version } errors }
+}
+"""
+
+
+PART_CREATE = """
+mutation AddPart($input: SbomPartCreateInput!) {
+  sbomPartCreate(input: $input) { sbomPart { id } errors }
+}
+"""
+
+
+SBOM_FINALIZE = """
+mutation FinalizeVersion($input: SbomUpdateInput!) {
+  sbomUpdate(input: $input) { sbom { id lifecycle } errors }
+}
+"""

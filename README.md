@@ -224,3 +224,110 @@ docker run --network="host" -e INTERLYNK_SECURITY_TOKEN=$INTERLYNK_SECURITY_TOKE
 If you like this project, please support us by starring it.
 
 [![Stargazers](https://starchart.cc/interlynk-io/pylynk.svg)](https://starchart.cc/interlynk-io/pylynk)
+
+### Create products
+
+```bash
+pylynk prods create --name "my-app" --description "Customer application"
+pylynk prods create --name "my-app" --output json
+```
+
+Returns the product ID and the backend-created `default`, `development`, and
+`production` environments with their IDs. Existing `pylynk prods` still lists products.
+API and permission errors exit nonzero. API-key creation requires the companion
+backend update and an unscoped token with product-creation permission. Product-scoped
+tokens cannot create new products. Older servers may return `HUMAN_USER_REQUIRED`.
+
+### Create versions without an upload
+
+```bash
+pylynk vers create --prod "my-app" --ver "1.0.0"
+pylynk vers create --prod "my-app" --env production --ver "1.0.0"
+pylynk vers create --prod "my-app" --ver "1.0.0" --finalize
+pylynk vers create --prod "my-app" --ver "1.0.0" --name "my-app-server" --kind application
+pylynk vers create --envId ENV_ID --ver "1.0.0" --name "my-app" --output json
+```
+
+Environment defaults to `default`; the primary component defaults to the product
+name and `application` kind. Creates a CycloneDX JSON SBOM and then its primary
+component. New versions are drafts and immediately appear in `pylynk vers` and
+can be selected by name for part attachment and component copying. Returns
+version/SBOM, environment, and primary-component IDs. If primary
+component creation fails, exits nonzero and prints the recoverable SBOM ID (also
+in a JSON `partial` result). Do not blindly retry creation after a partial failure.
+Pass `--finalize` to transition the new version from `draft` to `created` after
+its primary component is successfully created. The output includes `lifecycle`.
+Without this flag the version remains a draft. If finalization fails or its result
+cannot be confirmed, the command exits nonzero and returns the created version,
+environment, and primary-component IDs in a JSON `partial` result. Inspect that
+version before retrying; do not recreate it. API callers can retry finalization
+of a confirmed draft with `client.finalize_version(version_id)`.
+
+A product ID identifies the container; an environment ID identifies a project;
+a version ID identifies an SBOM. Names must resolve uniquely. Name and ID selectors
+for the same target cannot be combined.
+
+### Attach existing versions as parts
+
+```bash
+pylynk parts add --prod "my-app" --ver "1.0.0" --part-prod "shared-library" --part-ver "2.3.0"
+pylynk parts add --prod "my-app" --env production --ver "1.0.0" --part-prod "shared-library" --part-env production --part-ver "2.3.0"
+pylynk parts add --verId TARGET_VERSION_ID --partId SOURCE_VERSION_ID
+```
+
+Both `--env` and `--part-env` default to `default`. Both version labels must be
+explicit: writes never select latest. `--partId` is the source version/SBOM ID,
+not a product-container ID or part-link ID. The returned `partLinkId` identifies
+the new relationship. Name and ID selection may be mixed for different targets.
+Ambiguous names, self-links, and API errors fail with a nonzero exit status.
+
+### Copy individual components
+
+```bash
+pylynk components copy --prod "my-app" --ver "1.0.0" --from-prod "reference-app" --from-ver "3.0.0" --component "openssl" --component-version "3.2.1"
+pylynk components copy --prod "my-app" --env production --ver "1.0.0" --from-prod "reference-app" --from-env production --from-ver "3.0.0" --component "openssl"
+pylynk components copy --verId TARGET_VERSION_ID --componentId COMPONENT_ID
+pylynk components copy --prod "my-app" --ver "1.0.0" --from-verId SOURCE_VERSION_ID --component "openssl"
+```
+
+`--env` and `--from-env` default to `default`. Component names are exact matches;
+`--component-version` is optional when the name is unique within the source version.
+Ambiguous matches report candidates and do not write. Source searches exclude parts.
+
+Creates an independent non-primary component with a new ID. Copies name, version,
+kind, PURL, CPEs, internal flag, description, scope, copyright, group, license
+expression, properties, checksums, and external URLs when present. Does not copy
+source IDs, dependencies, VEX history, findings, suppliers, or other unsupported
+metadata, and does not attach the source SBOM or synchronize later changes.
+Returns source/new component IDs and target version ID. `--componentId` requires
+a backend supporting component lookup without `sbomId`.
+
+`vers create --kind` accepts supported component kinds only (listed in `--help`),
+case-insensitively. Invalid kinds fail before any SBOM is created.
+
+Duplicate version labels are rejected before creation by default. To deliberately
+replace the direct version (the earlier version becomes an alternative), use:
+
+```bash
+pylynk vers create --prod "my-app" --ver "1.0.0" --replace
+```
+
+The companion backend serializes manual component creation within an environment
+and rechecks duplicate version labels. If a competing request wins after the CLI's
+preflight, creation exits nonzero and reports the new empty draft's recovery ID.
+The backend update is required for this race protection and `--replace` support.
+
+Repeated component copies are independent by default. Add `--check-duplicate` to
+reject a copy when the target already directly contains the exact component name
+and version (including its primary component; parts are excluded). Missing and
+empty versions match. PURL and kind do not distinguish duplicates for this check.
+
+```bash
+pylynk components copy --prod "my-app" --ver "1.0.0" --componentId COMPONENT_ID --check-duplicate
+```
+
+The companion backend repeats this check under an environment lock so competing
+checked copies cannot both succeed. Without the option, repeated copies are allowed.
+
+The backend rejects self-links and indirect part cycles, including simultaneous
+opposite links. Duplicate part attachments return a validation error.

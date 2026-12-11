@@ -457,3 +457,68 @@ query GetSbomPolicyGate($sbomId: Uuid!, $failOn: PolicyGateFailOnEnum, $policyId
   }
 }
 """
+
+
+WRITE_PRODUCTS = """
+query WriteProducts($name: String!, $after: String) {
+  organization {
+    projectGroups(search: $name, first: 100, after: $after) {
+      nodes { id name }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"""
+
+WRITE_ENVIRONMENTS = """
+query WriteEnvironments($id: Uuid!, $after: String) {
+  projectGroup(id: $id) {
+    projects(first: 100, after: $after) {
+      nodes { id name }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"""
+
+
+COPY_COMPONENT_FIELDS = """
+  id name version kind purl cpes internal description scope copyright group
+  licensesExp properties checksums { alg content } externalUrls { name url }
+"""
+
+COPY_COMPONENT_BY_ID = """
+query CopyComponentById($id: Uuid!) {
+  component(id: $id) {
+""" + COPY_COMPONENT_FIELDS + """
+  }
+}
+"""
+
+COPY_COMPONENTS = """
+query CopyComponents($sbomId: Uuid!, $after: String) {
+  sbom(sbomId: $sbomId) {
+    components(sbomId: $sbomId, includeParts: false, first: 100, after: $after) {
+      nodes {
+""" + COPY_COMPONENT_FIELDS + """
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"""
+
+
+WRITE_VERSIONS = """
+query WriteVersions($id: Uuid!, $after: String) {
+  project(id: $id) {
+    sbomVersions(first: 100, after: $after) {
+      nodes {
+        id lifecycle updatedAt
+        primaryComponent { id name version }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"""
