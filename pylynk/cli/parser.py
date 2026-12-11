@@ -245,6 +245,15 @@ Examples:
     )
     add_output_format_group(products_parser)
     add_human_time_argument(products_parser)
+    product_actions = products_parser.add_subparsers(dest='write_action')
+    product_create = product_actions.add_parser(
+        'create', help='Create a product and its standard environments',
+        epilog='Example: pylynk prods create --name my-app',
+        parents=[_create_base_parser()])
+    product_create.add_argument('--name', required=True, help='New product name')
+    product_create.add_argument('--description', help='Product description')
+    add_output_format_group(product_create, include_csv=False)
+
 
     # Versions command
     vers_epilog = '''

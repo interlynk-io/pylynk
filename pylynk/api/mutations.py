@@ -135,3 +135,13 @@ mutation UpdateBulkCompVex(
   }
 }
 """
+
+
+PRODUCT_CREATE = """
+mutation CreateProduct($input: ProjectGroupCreateInput!) {
+  projectGroupCreate(input: $input) {
+    projectGroup { id name environments: projects { nodes { id name } } }
+    errors
+  }
+}
+"""

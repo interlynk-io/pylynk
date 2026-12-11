@@ -224,3 +224,16 @@ docker run --network="host" -e INTERLYNK_SECURITY_TOKEN=$INTERLYNK_SECURITY_TOKE
 If you like this project, please support us by starring it.
 
 [![Stargazers](https://starchart.cc/interlynk-io/pylynk.svg)](https://starchart.cc/interlynk-io/pylynk)
+
+### Create products
+
+```bash
+pylynk prods create --name "my-app" --description "Customer application"
+pylynk prods create --name "my-app" --output json
+```
+
+Returns the product ID and the backend-created `default`, `development`, and
+`production` environments with their IDs. Existing `pylynk prods` still lists products.
+API and permission errors exit nonzero. The backend currently requires a human-user
+credential for product creation (`HUMAN_USER_REQUIRED` for API keys); this CLI does
+not bypass that restriction.

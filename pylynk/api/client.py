@@ -31,7 +31,10 @@ from pylynk.api.queries import PRODUCTS_TOTAL_COUNT, PRODUCTS_LIST, PRODUCTS_LIS
 from pylynk.api.mutations import SBOM_UPLOAD, COMPONENT_VEX_UPDATE, COMPONENT_VEX_BULK_UPDATE
 
 
-class LynkAPIClient:
+from pylynk.api.writes import WriteOperations
+
+
+class LynkAPIClient(WriteOperations):
     """Client for interacting with Interlynk API."""
 
     def __init__(self, config):

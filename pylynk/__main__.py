@@ -92,6 +92,10 @@ def main():
     if not _require_version_target(args.subcommand, config):
         return 1
 
+    if getattr(args, 'write_action', None):
+        from pylynk.cli.commands import create
+        return create.execute(api_client, args)
+
     # Execute the appropriate command
     exit_code = 0
 
