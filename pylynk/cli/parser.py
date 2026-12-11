@@ -17,7 +17,7 @@
 import argparse
 import sys
 
-from pylynk.constants import DEFAULT_GATE_TIMEOUT, DEFAULT_GATE_POLL_INTERVAL
+from pylynk.constants import DEFAULT_GATE_TIMEOUT, DEFAULT_GATE_POLL_INTERVAL, COMPONENT_KINDS
 
 
 class CustomArgumentParser(argparse.ArgumentParser):
@@ -295,7 +295,7 @@ Examples:
     version_create.add_argument('--env', help='Environment name (default: default)')
     version_create.add_argument('--ver', required=True, help='New version label')
     version_create.add_argument('--name', help='Primary component name (default: product name)')
-    version_create.add_argument('--kind', default='application', help='Component kind (default: application)')
+    version_create.add_argument('--kind', default='application', type=str.lower, choices=COMPONENT_KINDS, help='Component kind (default: application)')
     version_create.add_argument('--finalize', action='store_true',
                                 help='Finalize after creating the primary component (default: leave as draft)')
     add_output_format_group(version_create, include_csv=False)

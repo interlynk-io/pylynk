@@ -313,3 +313,18 @@ class FinalizeVersionTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(create.execute(self.client, args), 0)
         self.assertTrue(self.client.create_version.call_args.kwargs['finalize'])
+
+
+class ComponentKindTests(unittest.TestCase):
+    def test_invalid_kind_has_no_api_side_effects(self):
+        client = LynkAPIClient(SimpleNamespace())
+        client._make_request = Mock()
+        with self.assertRaisesRegex(WriteError, 'Unsupported component kind'):
+            client.create_version('1', product='app', kind='unknown')
+        client._make_request.assert_not_called()
+
+    def test_cli_accepts_supported_kind_case_insensitively(self):
+        args = create_parser().parse_args(['vers', 'create', '--prod', 'app', '--ver', '1', '--kind', 'LIBRARY'])
+        self.assertEqual(args.kind, 'library')
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            create_parser().parse_args(['vers', 'create', '--prod', 'app', '--ver', '1', '--kind', 'unknown'])

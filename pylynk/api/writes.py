@@ -1,5 +1,6 @@
 """Explicit write operations; failures retain any recoverable partial result."""
 from pylynk.api import mutations, queries
+from pylynk.constants import COMPONENT_KINDS
 
 
 class WriteError(ValueError):
@@ -80,6 +81,9 @@ class WriteOperations:
                        environment_id=None, name=None, kind='application', finalize=False):
         if not version or not version.strip() or not kind or not kind.strip():
             raise WriteError("Version and component kind must not be blank")
+        kind = kind.lower()
+        if kind not in COMPONENT_KINDS:
+            raise WriteError(f"Unsupported component kind {kind!r}; choose from: {', '.join(COMPONENT_KINDS)}")
         if environment_id and (product is not None or environment is not None):
             raise WriteError("Use --envId or --prod [--env], not both")
         component_name = name if name is not None else product

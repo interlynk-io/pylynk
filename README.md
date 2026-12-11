@@ -301,3 +301,6 @@ source IDs, dependencies, VEX history, findings, suppliers, or other unsupported
 metadata, and does not attach the source SBOM or synchronize later changes.
 Returns source/new component IDs and target version ID. `--componentId` requires
 a backend supporting component lookup without `sbomId`.
+
+`vers create --kind` accepts supported component kinds only (listed in `--help`),
+case-insensitively. Invalid kinds fail before any SBOM is created.
