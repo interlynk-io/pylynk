@@ -81,3 +81,42 @@ class VersionCreateTests(unittest.TestCase):
                 'nodes': [{'id': 'env', 'name': 'default'}]}}]}}}}])
         self.assertEqual(client.write_environment('app')['id'], 'env')
         self.assertEqual(client._make_request.call_args_list[1].args[1]['after'], 'next')
+
+
+class PartTests(unittest.TestCase):
+    def setUp(self):
+        self.client = LynkAPIClient(SimpleNamespace())
+        self.client.write_environment = Mock(return_value={'id': 'env', 'sboms': [
+            {'id': 'old', 'primaryComponent': {'version': '1'}},
+            {'id': 'new', 'primaryComponent': {'version': '2'}}]})
+
+    def test_explicit_version_and_default_env(self):
+        self.assertEqual(self.client.write_version('app', version='1'), 'old')
+        self.client.write_environment.assert_called_once_with('app', None)
+        with self.assertRaises(WriteError):
+            self.client.write_version('app')
+        with self.assertRaises(WriteError):
+            self.client.write_version('app', version='missing')
+        with self.assertRaises(WriteError):
+            self.client.write_version('app', version_id='id')
+
+    def test_ambiguous_version(self):
+        self.client.write_environment.return_value['sboms'].append(
+            {'id': 'duplicate', 'primaryComponent': {'version': '1'}})
+        with self.assertRaises(WriteError):
+            self.client.write_version('app', version='1')
+
+    def test_add_and_self_link(self):
+        self.client._write = Mock(return_value={'id': 'link'})
+        self.assertEqual(self.client.add_part('parent', 'child')['partLinkId'], 'link')
+        self.assertEqual(self.client._write.call_args.args[-1],
+                         {'parentSbomId': 'parent', 'partSbomId': 'child'})
+        with self.assertRaises(WriteError):
+            self.client.add_part('parent', 'parent')
+
+    def test_cli_mixed_targets(self):
+        args = create_parser().parse_args(['parts', 'add', '--prod', 'app', '--ver', '1', '--partId', 'child'])
+        self.client.add_part = Mock(return_value={'partLinkId': 'link'})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(create.execute(self.client, args), 0)
+        self.client.add_part.assert_called_once_with('old', 'child')

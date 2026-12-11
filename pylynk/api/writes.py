@@ -100,3 +100,25 @@ class WriteOperations:
                              partial={'versionId': sbom['id'], 'environmentId': environment_id}) from exc
         return {'versionId': sbom['id'], 'environmentId': environment_id,
                 'primaryComponentId': component['id'], 'version': version}
+
+    def write_version(self, product=None, environment=None, version=None, version_id=None):
+        if version_id:
+            if any(value is not None for value in (product, environment, version)):
+                raise WriteError("Use a version ID or product/environment/version names, not both")
+            return version_id
+        if not version or not version.strip():
+            raise WriteError("An explicit version label or ID is required; latest is never selected")
+        env = self.write_environment(product, environment)
+        matches = [s for s in env.get('sboms', [])
+                   if (s.get('primaryComponent') or {}).get('version') == version]
+        return self._unique(matches, f"version named {version!r}")['id']
+
+    def add_part(self, target_version_id, part_version_id):
+        if not target_version_id or not part_version_id:
+            raise WriteError("Target and part version IDs are required")
+        if target_version_id == part_version_id:
+            raise WriteError("A version cannot be a part of itself")
+        part = self._write(mutations.PART_CREATE, 'AddPart', 'sbomPartCreate', 'sbomPart',
+                           {'parentSbomId': target_version_id, 'partSbomId': part_version_id})
+        return {'partLinkId': part['id'], 'versionId': target_version_id,
+                'partVersionId': part_version_id}

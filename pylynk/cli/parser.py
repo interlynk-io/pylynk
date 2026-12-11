@@ -158,6 +158,15 @@ def add_version_arguments(parser, required=True):
     version_group.add_argument("--verId", help="Version ID")
 
 
+def add_write_target_arguments(parser, prefix='', id_flag='--verId'):
+    """Names are preferred; IDs are optional shortcuts. Validate combinations before writes."""
+    parser.add_argument(f'--{prefix}prod', help='Product name')
+    parser.add_argument(f'--{prefix}env', help='Environment name (default: default)')
+    versions = parser.add_mutually_exclusive_group(required=True)
+    versions.add_argument(f'--{prefix}ver', help='Explicit version label')
+    versions.add_argument(id_flag, help='Version/SBOM ID')
+
+
 def add_vex_target_arguments(parser):
     """Add product/version targeting arguments for VEX commands."""
     add_product_arguments(parser, required=False)
@@ -289,6 +298,16 @@ Examples:
     version_create.add_argument('--kind', default='application', help='Component kind (default: application)')
     add_output_format_group(version_create, include_csv=False)
 
+
+    parts_parser = subparsers.add_parser('parts', help='Manage version parts')
+    part_actions = parts_parser.add_subparsers(dest='write_action', required=True)
+    part_add = part_actions.add_parser(
+        'add', help='Attach an existing version as a part',
+        epilog='Example: pylynk parts add --prod my-app --ver 1.0 --part-prod library --part-ver 2.0',
+        parents=[_create_base_parser()])
+    add_write_target_arguments(part_add)
+    add_write_target_arguments(part_add, 'part-', '--partId')
+    add_output_format_group(part_add, include_csv=False)
 
     # Status command
     status_epilog = '''

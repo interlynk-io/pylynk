@@ -11,6 +11,10 @@ def execute(client, args):
         elif args.subcommand == 'vers':
             result = client.create_version(args.ver, args.prod, args.env,
                                            args.envId, args.name, args.kind)
+        elif args.subcommand == 'parts':
+            target = client.write_version(args.prod, args.env, args.ver, args.verId)
+            source = client.write_version(args.part_prod, args.part_env, args.part_ver, args.partId)
+            result = client.add_part(target, source)
     except WriteError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         if exc.partial:

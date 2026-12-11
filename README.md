@@ -255,3 +255,17 @@ in a JSON `partial` result). Do not blindly retry creation after a partial failu
 A product ID identifies the container; an environment ID identifies a project;
 a version ID identifies an SBOM. Names must resolve uniquely. Name and ID selectors
 for the same target cannot be combined.
+
+### Attach existing versions as parts
+
+```bash
+pylynk parts add --prod "my-app" --ver "1.0.0" --part-prod "shared-library" --part-ver "2.3.0"
+pylynk parts add --prod "my-app" --env production --ver "1.0.0" --part-prod "shared-library" --part-env production --part-ver "2.3.0"
+pylynk parts add --verId TARGET_VERSION_ID --partId SOURCE_VERSION_ID
+```
+
+Both `--env` and `--part-env` default to `default`. Both version labels must be
+explicit: writes never select latest. `--partId` is the source version/SBOM ID,
+not a product-container ID or part-link ID. The returned `partLinkId` identifies
+the new relationship. Name and ID selection may be mixed for different targets.
+Ambiguous names, self-links, and API errors fail with a nonzero exit status.

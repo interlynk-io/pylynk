@@ -158,3 +158,10 @@ mutation CreateComponent($input: ComponentCreateInput!) {
   componentCreate(input: $input) { component { id name version } errors }
 }
 """
+
+
+PART_CREATE = """
+mutation AddPart($input: SbomPartCreateInput!) {
+  sbomPartCreate(input: $input) { sbomPart { id } errors }
+}
+"""
