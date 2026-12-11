@@ -296,6 +296,8 @@ Examples:
     version_create.add_argument('--ver', required=True, help='New version label')
     version_create.add_argument('--name', help='Primary component name (default: product name)')
     version_create.add_argument('--kind', default='application', type=str.lower, choices=COMPONENT_KINDS, help='Component kind (default: application)')
+    version_create.add_argument('--replace', action='store_true',
+                                help='Explicitly replace an existing version with this label')
     version_create.add_argument('--finalize', action='store_true',
                                 help='Finalize after creating the primary component (default: leave as draft)')
     add_output_format_group(version_create, include_csv=False)

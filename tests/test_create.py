@@ -41,6 +41,7 @@ class VersionCreateTests(unittest.TestCase):
     def setUp(self):
         self.client = LynkAPIClient(SimpleNamespace())
         self.client.write_environment = Mock(return_value={'id': 'env'})
+        self.client.write_versions = Mock(return_value=[])
 
     def test_defaults_and_primary(self):
         self.client._write = Mock(side_effect=[{'id': 'sbom'}, {'id': 'component'}])
@@ -87,6 +88,7 @@ class PartTests(unittest.TestCase):
     def setUp(self):
         self.client = LynkAPIClient(SimpleNamespace())
         self.client.write_environment = Mock(return_value={'id': 'env'})
+        self.client.write_versions = Mock(return_value=[])
         self.client.write_versions = Mock(return_value=[
             {'id': 'old', 'primaryComponent': {'version': '1'}},
             {'id': 'new', 'primaryComponent': {'version': '2'}}])
@@ -176,6 +178,7 @@ class ComponentCopyTests(unittest.TestCase):
 class WriteFailureTests(unittest.TestCase):
     def test_mutation_failures_never_report_success(self):
         client = LynkAPIClient(SimpleNamespace())
+        client.write_versions = Mock(return_value=[])
         for field, invoke in (
             ('sbomCreate', lambda: client.create_version('1', environment_id='env', name='app')),
             ('sbomPartCreate', lambda: client.add_part('target', 'source')),
@@ -265,6 +268,7 @@ class FinalizeVersionTests(unittest.TestCase):
     def setUp(self):
         self.client = LynkAPIClient(SimpleNamespace())
         self.client.write_environment = Mock(return_value={'id': 'env'})
+        self.client.write_versions = Mock(return_value=[])
 
     def test_finalizes_only_after_primary_component_is_created(self):
         self.client._write = Mock(side_effect=[
@@ -328,3 +332,30 @@ class ComponentKindTests(unittest.TestCase):
         self.assertEqual(args.kind, 'library')
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             create_parser().parse_args(['vers', 'create', '--prod', 'app', '--ver', '1', '--kind', 'unknown'])
+
+
+class DuplicateVersionTests(unittest.TestCase):
+    def setUp(self):
+        self.client = LynkAPIClient(SimpleNamespace())
+        self.client.write_versions = Mock(return_value=[{'id': 'existing', 'primaryComponent': {'version': '1'}}])
+        self.client._write = Mock(side_effect=[{'id': 'new'}, {'id': 'primary'}])
+
+    def test_duplicate_is_rejected_before_creation_even_with_env_id(self):
+        with self.assertRaisesRegex(WriteError, '--replace'):
+            self.client.create_version('1', environment_id='env', name='app')
+        self.client._write.assert_not_called()
+
+    def test_explicit_replace_is_sent_to_backend(self):
+        self.client.create_version('1', environment_id='env', name='app', replace=True)
+        self.assertTrue(self.client._write.call_args.args[-1]['replaceVersion'])
+
+    def test_new_version_still_creates_without_replace(self):
+        self.client.create_version('2', environment_id='env', name='app')
+        self.assertNotIn('replaceVersion', self.client._write.call_args.args[-1])
+
+    def test_race_rejection_preserves_recovery_id(self):
+        self.client.write_versions.return_value = []
+        self.client._write.side_effect = [{'id': 'new'}, WriteError('Version already exists')]
+        with self.assertRaises(WriteError) as caught:
+            self.client.create_version('1', environment_id='env', name='app')
+        self.assertEqual(caught.exception.partial['versionId'], 'new')

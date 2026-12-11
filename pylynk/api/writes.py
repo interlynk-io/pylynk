@@ -78,7 +78,7 @@ class WriteOperations:
                             f"environment named {name!r}")
 
     def create_version(self, version, product=None, environment=None,
-                       environment_id=None, name=None, kind='application', finalize=False):
+                       environment_id=None, name=None, kind='application', finalize=False, replace=False):
         if not version or not version.strip() or not kind or not kind.strip():
             raise WriteError("Version and component kind must not be blank")
         kind = kind.lower()
@@ -91,13 +91,20 @@ class WriteOperations:
             raise WriteError("Component name is required with --envId")
         if not environment_id:
             environment_id = self.write_environment(product, environment)['id']
+        existing = [item for item in self.write_versions(environment_id)
+                    if (item.get('primaryComponent') or {}).get('version') == version]
+        if existing and not replace:
+            ids = ', '.join(item['id'] for item in existing)
+            raise WriteError(f"Version {version!r} already exists ({ids}); use --replace to replace it explicitly")
         sbom = self._write(mutations.SBOM_CREATE, 'CreateVersion', 'sbomCreate', 'sbom',
                            {'projectId': environment_id, 'spec': 'cyclonedx', 'format': 'json'})
         try:
+            inputs = {'sbomId': sbom['id'], 'name': component_name, 'kind': kind,
+                      'version': version, 'primary': True}
+            if replace:
+                inputs['replaceVersion'] = True
             component = self._write(
-                mutations.COMPONENT_CREATE, 'CreateComponent', 'componentCreate', 'component',
-                {'sbomId': sbom['id'], 'name': component_name, 'kind': kind,
-                 'version': version, 'primary': True})
+                mutations.COMPONENT_CREATE, 'CreateComponent', 'componentCreate', 'component', inputs)
         except WriteError as exc:
             raise WriteError(f"Version SBOM {sbom['id']} created, but primary component failed: {exc}",
                              partial={'versionId': sbom['id'], 'environmentId': environment_id}) from exc

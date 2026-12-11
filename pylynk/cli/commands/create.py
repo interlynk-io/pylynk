@@ -10,7 +10,7 @@ def execute(client, args):
             result = client.create_product(args.name, args.description)
         elif args.subcommand == 'vers':
             result = client.create_version(args.ver, args.prod, args.env,
-                                           args.envId, args.name, args.kind, finalize=args.finalize)
+                                           args.envId, args.name, args.kind, finalize=args.finalize, replace=args.replace)
         elif args.subcommand == 'parts':
             target = client.write_version(args.prod, args.env, args.ver, args.verId)
             source = client.write_version(args.part_prod, args.part_env, args.part_ver, args.partId)

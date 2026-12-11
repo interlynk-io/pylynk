@@ -304,3 +304,15 @@ a backend supporting component lookup without `sbomId`.
 
 `vers create --kind` accepts supported component kinds only (listed in `--help`),
 case-insensitively. Invalid kinds fail before any SBOM is created.
+
+Duplicate version labels are rejected before creation by default. To deliberately
+replace the direct version (the earlier version becomes an alternative), use:
+
+```bash
+pylynk vers create --prod "my-app" --ver "1.0.0" --replace
+```
+
+The companion backend serializes manual component creation within an environment
+and rechecks duplicate version labels. If a competing request wins after the CLI's
+preflight, creation exits nonzero and reports the new empty draft's recovery ID.
+The backend update is required for this race protection and `--replace` support.
