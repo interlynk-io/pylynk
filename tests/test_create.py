@@ -359,3 +359,32 @@ class DuplicateVersionTests(unittest.TestCase):
         with self.assertRaises(WriteError) as caught:
             self.client.create_version('1', environment_id='env', name='app')
         self.assertEqual(caught.exception.partial['versionId'], 'new')
+
+
+class DuplicateComponentTests(unittest.TestCase):
+    def setUp(self):
+        self.client = LynkAPIClient(SimpleNamespace())
+        self.client._read = Mock(return_value={'component': {'id': 'source', 'name': 'lib', 'version': '1', 'kind': 'library'}})
+        self.client._connection = Mock(return_value=[{'id': 'existing', 'name': 'lib', 'version': '1'}])
+        self.client._write = Mock(return_value={'id': 'copy'})
+
+    def test_optional_check_rejects_name_version_collision(self):
+        with self.assertRaisesRegex(WriteError, 'existing'):
+            self.client.copy_component('target', component_id='source', check_duplicate=True)
+        self.client._write.assert_not_called()
+
+    def test_default_still_allows_independent_copies(self):
+        self.client.copy_component('target', component_id='source')
+        self.client._connection.assert_not_called()
+        self.assertNotIn('preventDuplicate', self.client._write.call_args.args[-1])
+
+    def test_check_is_sent_to_backend_for_race_protection(self):
+        self.client._connection.return_value = [{'id': 'other', 'name': 'lib', 'version': '2'}]
+        self.client.copy_component('target', component_id='source', check_duplicate=True)
+        self.assertTrue(self.client._write.call_args.args[-1]['preventDuplicate'])
+
+    def test_missing_and_empty_versions_match(self):
+        self.client._read.return_value['component']['version'] = None
+        self.client._connection.return_value[0]['version'] = ''
+        with self.assertRaises(WriteError):
+            self.client.copy_component('target', component_id='source', check_duplicate=True)

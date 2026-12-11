@@ -24,7 +24,8 @@ def execute(client, args):
             source = None if args.componentId else client.write_version(
                 args.from_prod, args.from_env, args.from_ver, args.from_verId)
             result = client.copy_component(target, args.componentId, source,
-                                           args.component, args.component_version)
+                                           args.component, args.component_version,
+                                           check_duplicate=args.check_duplicate)
     except WriteError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         if exc.partial:

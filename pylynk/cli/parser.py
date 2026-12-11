@@ -329,6 +329,8 @@ Examples:
     component_selector.add_argument('--component', help='Exact source component name')
     component_selector.add_argument('--componentId', help='Source component ID')
     component_copy.add_argument('--component-version', help='Component version to disambiguate its name')
+    component_copy.add_argument('--check-duplicate', action='store_true',
+                                help='Reject copying a name/version already present directly in the target')
     add_output_format_group(component_copy, include_csv=False)
 
     # Status command

@@ -316,3 +316,15 @@ The companion backend serializes manual component creation within an environment
 and rechecks duplicate version labels. If a competing request wins after the CLI's
 preflight, creation exits nonzero and reports the new empty draft's recovery ID.
 The backend update is required for this race protection and `--replace` support.
+
+Repeated component copies are independent by default. Add `--check-duplicate` to
+reject a copy when the target already directly contains the exact component name
+and version (including its primary component; parts are excluded). Missing and
+empty versions match. PURL and kind do not distinguish duplicates for this check.
+
+```bash
+pylynk components copy --prod "my-app" --ver "1.0.0" --componentId COMPONENT_ID --check-duplicate
+```
+
+The companion backend repeats this check under an environment lock so competing
+checked copies cannot both succeed. Without the option, repeated copies are allowed.

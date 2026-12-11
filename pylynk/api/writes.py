@@ -163,7 +163,7 @@ class WriteOperations:
                 'partVersionId': part_version_id}
 
     def copy_component(self, target_version_id, component_id=None, source_version_id=None,
-                       name=None, version=None):
+                       name=None, version=None, check_duplicate=False):
         if not target_version_id:
             raise WriteError("Target version ID is required")
         if component_id:
@@ -182,6 +182,15 @@ class WriteOperations:
             matches = [c for c in components if c['name'] == name and
                        (version is None or c.get('version') == version)]
             source = self._unique(matches, f"component named {name!r}")
+        if check_duplicate:
+            targets = self._connection(
+                queries.COPY_COMPONENTS, 'CopyComponents', {'sbomId': target_version_id},
+                lambda data: (data.get('sbom') or {}).get('components'))
+            duplicates = [item for item in targets if item.get('name') == source.get('name')
+                          and (item.get('version') or '') == (source.get('version') or '')]
+            if duplicates:
+                ids = ', '.join(item['id'] for item in duplicates)
+                raise WriteError(f"Target already contains this component name/version ({ids}); no copy created")
         fields = ('name', 'version', 'kind', 'purl', 'cpes', 'internal', 'description',
                   'scope', 'copyright', 'group', 'properties', 'checksums', 'externalUrls')
         inputs = {key: source[key] for key in fields if source.get(key) is not None}
@@ -193,6 +202,8 @@ class WriteOperations:
             inputs['checksums'] = [dict(checksum, alg=checksum['alg'].upper().replace('-', '_'))
                                    for checksum in inputs['checksums']]
         inputs.update(sbomId=target_version_id, primary=False)
+        if check_duplicate:
+            inputs['preventDuplicate'] = True
         created = self._write(mutations.COMPONENT_CREATE, 'CreateComponent',
                               'componentCreate', 'component', inputs)
         return {'componentId': created['id'], 'sourceComponentId': source['id'],
