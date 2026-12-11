@@ -259,3 +259,57 @@ class DraftVersionTests(unittest.TestCase):
         self.assertIsInstance(json.loads(output.getvalue()), list)
         client.write_environment.assert_called_once_with('app', None)
         client.write_versions.assert_called_once_with('env')
+
+
+class FinalizeVersionTests(unittest.TestCase):
+    def setUp(self):
+        self.client = LynkAPIClient(SimpleNamespace())
+        self.client.write_environment = Mock(return_value={'id': 'env'})
+
+    def test_finalizes_only_after_primary_component_is_created(self):
+        self.client._write = Mock(side_effect=[
+            {'id': 'sbom'}, {'id': 'primary'}, {'id': 'sbom', 'lifecycle': 'created'}])
+        result = self.client.create_version('1', product='app', finalize=True)
+        self.assertEqual(result['lifecycle'], 'created')
+        self.assertEqual([call.args[1] for call in self.client._write.call_args_list],
+                         ['CreateVersion', 'CreateComponent', 'FinalizeVersion'])
+        self.assertEqual(self.client._write.call_args.args[-1], {'id': 'sbom', 'created': True})
+
+    def test_default_remains_draft(self):
+        self.client._write = Mock(side_effect=[{'id': 'sbom'}, {'id': 'primary'}])
+        self.assertEqual(self.client.create_version('1', product='app')['lifecycle'], 'draft')
+        self.assertEqual(self.client._write.call_count, 2)
+
+    def test_primary_failure_never_finalizes(self):
+        self.client._write = Mock(side_effect=[{'id': 'sbom'}, WriteError('component denied')])
+        self.client.finalize_version = Mock()
+        with self.assertRaises(WriteError):
+            self.client.create_version('1', product='app', finalize=True)
+        self.client.finalize_version.assert_not_called()
+
+    def test_finalize_failure_retains_all_created_identifiers(self):
+        self.client._write = Mock(side_effect=[{'id': 'sbom'}, {'id': 'primary'}, WriteError('denied')])
+        with self.assertRaises(WriteError) as caught:
+            self.client.create_version('1', product='app', finalize=True)
+        self.assertEqual(caught.exception.partial, {
+            'versionId': 'sbom', 'environmentId': 'env', 'primaryComponentId': 'primary', 'version': '1'})
+        self.assertIn('finalization was not confirmed', str(caught.exception))
+
+    def test_api_errors_and_unconfirmed_lifecycle(self):
+        for response in (None, {'errors': [{'message': 'denied'}]},
+                         {'data': {'sbomUpdate': {'errors': ['not a draft']}}},
+                         {'data': {'sbomUpdate': {'sbom': {'id': 'sbom', 'lifecycle': 'draft'}}}}):
+            with self.subTest(response=response):
+                self.client._make_request = Mock(return_value=response)
+                with self.assertRaises(WriteError):
+                    self.client.finalize_version('sbom')
+
+    def test_cli_flag_is_opt_in_and_forwarded(self):
+        parser = create_parser()
+        command = ['vers', 'create', '--prod', 'app', '--ver', '1']
+        self.assertFalse(parser.parse_args(command).finalize)
+        args = parser.parse_args(command + ['--finalize'])
+        self.client.create_version = Mock(return_value={'lifecycle': 'created'})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(create.execute(self.client, args), 0)
+        self.assertTrue(self.client.create_version.call_args.kwargs['finalize'])

@@ -287,7 +287,7 @@ Examples:
     version_actions = vers_parser.add_subparsers(dest='write_action')
     version_create = version_actions.add_parser(
         'create', help='Create a version without uploading an SBOM',
-        epilog='Example: pylynk vers create --prod my-app --ver 1.0.0',
+        epilog='Example: pylynk vers create --prod my-app --ver 1.0.0 --finalize',
         parents=[_create_base_parser()])
     target = version_create.add_mutually_exclusive_group(required=True)
     target.add_argument('--prod', help='Product name')
@@ -296,6 +296,8 @@ Examples:
     version_create.add_argument('--ver', required=True, help='New version label')
     version_create.add_argument('--name', help='Primary component name (default: product name)')
     version_create.add_argument('--kind', default='application', help='Component kind (default: application)')
+    version_create.add_argument('--finalize', action='store_true',
+                                help='Finalize after creating the primary component (default: leave as draft)')
     add_output_format_group(version_create, include_csv=False)
 
 

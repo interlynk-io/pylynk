@@ -243,6 +243,7 @@ tokens cannot create new products. Older servers may return `HUMAN_USER_REQUIRED
 ```bash
 pylynk vers create --prod "my-app" --ver "1.0.0"
 pylynk vers create --prod "my-app" --env production --ver "1.0.0"
+pylynk vers create --prod "my-app" --ver "1.0.0" --finalize
 pylynk vers create --prod "my-app" --ver "1.0.0" --name "my-app-server" --kind application
 pylynk vers create --envId ENV_ID --ver "1.0.0" --name "my-app" --output json
 ```
@@ -254,6 +255,14 @@ can be selected by name for part attachment and component copying. Returns
 version/SBOM, environment, and primary-component IDs. If primary
 component creation fails, exits nonzero and prints the recoverable SBOM ID (also
 in a JSON `partial` result). Do not blindly retry creation after a partial failure.
+Pass `--finalize` to transition the new version from `draft` to `created` after
+its primary component is successfully created. The output includes `lifecycle`.
+Without this flag the version remains a draft. If finalization fails or its result
+cannot be confirmed, the command exits nonzero and returns the created version,
+environment, and primary-component IDs in a JSON `partial` result. Inspect that
+version before retrying; do not recreate it. API callers can retry finalization
+of a confirmed draft with `client.finalize_version(version_id)`.
+
 A product ID identifies the container; an environment ID identifies a project;
 a version ID identifies an SBOM. Names must resolve uniquely. Name and ID selectors
 for the same target cannot be combined.

@@ -165,3 +165,10 @@ mutation AddPart($input: SbomPartCreateInput!) {
   sbomPartCreate(input: $input) { sbomPart { id } errors }
 }
 """
+
+
+SBOM_FINALIZE = """
+mutation FinalizeVersion($input: SbomUpdateInput!) {
+  sbomUpdate(input: $input) { sbom { id lifecycle } errors }
+}
+"""

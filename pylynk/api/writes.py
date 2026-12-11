@@ -77,7 +77,7 @@ class WriteOperations:
                             f"environment named {name!r}")
 
     def create_version(self, version, product=None, environment=None,
-                       environment_id=None, name=None, kind='application'):
+                       environment_id=None, name=None, kind='application', finalize=False):
         if not version or not version.strip() or not kind or not kind.strip():
             raise WriteError("Version and component kind must not be blank")
         if environment_id and (product is not None or environment is not None):
@@ -97,8 +97,29 @@ class WriteOperations:
         except WriteError as exc:
             raise WriteError(f"Version SBOM {sbom['id']} created, but primary component failed: {exc}",
                              partial={'versionId': sbom['id'], 'environmentId': environment_id}) from exc
-        return {'versionId': sbom['id'], 'environmentId': environment_id,
-                'primaryComponentId': component['id'], 'version': version}
+        result = {'versionId': sbom['id'], 'environmentId': environment_id,
+                  'primaryComponentId': component['id'], 'version': version}
+        if finalize:
+            try:
+                finalized = self.finalize_version(sbom['id'])
+            except WriteError as exc:
+                raise WriteError(
+                    f"Version SBOM {sbom['id']} and primary component created, "
+                    f"but finalization was not confirmed: {exc}", partial=result) from exc
+            result['lifecycle'] = finalized['lifecycle']
+        else:
+            result['lifecycle'] = 'draft'
+        return result
+
+    def finalize_version(self, version_id):
+        """Finalize an existing draft; never retry creation after a partial failure."""
+        if not version_id:
+            raise WriteError("Version ID is required for finalization")
+        result = self._write(mutations.SBOM_FINALIZE, 'FinalizeVersion', 'sbomUpdate', 'sbom',
+                             {'id': version_id, 'created': True})
+        if result.get('lifecycle') != 'created':
+            raise WriteError("API did not confirm the finalized lifecycle")
+        return result
 
     def write_versions(self, environment_id):
         """Include drafts so manually created versions are immediately addressable."""
