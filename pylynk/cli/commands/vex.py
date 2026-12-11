@@ -101,6 +101,9 @@ def _execute_bulk_update(api_client, config):
     rows = _load_bulk_rows(config)
     if rows is None:
         return 1
+    if not rows:
+        print("Error: Bulk VEX file must contain at least one update.")
+        return 1
 
     vuln_index = _load_bulk_vuln_index(api_client, config, rows)
     if vuln_index is UNRESOLVED_OPTION:
@@ -188,7 +191,7 @@ def _read_rows_from_file(path):
         if ext == '.json':
             with open(path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-            if isinstance(data, list):
+            if isinstance(data, list) and all(isinstance(row, dict) for row in data):
                 return [_normalize_row_keys(row) for row in data]
             print("Error: JSON VEX file must contain an array of row objects.")
             return None

@@ -30,7 +30,9 @@ def execute(api_client, config):
     Returns:
         int: Exit code (0 for success, 1 for error)
     """
-    if not api_client.resolve_product_env(config.prod, config.env, config.ver):
+    resolved = (api_client.resolve_version_id(config.ver_id) if config.ver_id else
+                api_client.resolve_product_env(config.prod, config.env, config.ver))
+    if not resolved:
         print('Could not resolve product, environment, or version')
         return 1
 

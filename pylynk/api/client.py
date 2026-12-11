@@ -18,6 +18,7 @@ import json
 import logging
 import base64
 import time
+import sys
 import requests
 
 from pylynk.constants import (
@@ -27,7 +28,7 @@ from pylynk.constants import (
     GATE_STATUS_IN_PROGRESS, GATE_STATUS_ERROR, DEFAULT_GATE_POLL_INTERVAL
 )
 from pylynk.utils.validators import validate_file_exists, validate_boolean_flag, parse_boolean_flag
-from pylynk.api.queries import PRODUCTS_TOTAL_COUNT, PRODUCTS_LIST, PRODUCTS_LIST_LITE, SBOM_DOWNLOAD, SBOM_DOWNLOAD_NEW, VULNS_LIST, ATTRIBUTIONS_QUERY, ATTRIBUTIONS_WITH_TEXT_QUERY, PRODUCT_BY_NAME, VEX_STATUSES_LIST, VEX_JUSTIFICATIONS_LIST, CDX_RESPONSES_LIST, SBOM_POLICY_GATE
+from pylynk.api.queries import SBOM_CONTEXT, PRODUCTS_TOTAL_COUNT, PRODUCTS_LIST, PRODUCTS_LIST_LITE, SBOM_DOWNLOAD, SBOM_DOWNLOAD_NEW, VULNS_LIST, ATTRIBUTIONS_QUERY, ATTRIBUTIONS_WITH_TEXT_QUERY, PRODUCT_BY_NAME, VEX_STATUSES_LIST, VEX_JUSTIFICATIONS_LIST, CDX_RESPONSES_LIST, SBOM_POLICY_GATE
 from pylynk.api.mutations import SBOM_UPLOAD, COMPONENT_VEX_UPDATE, COMPONENT_VEX_BULK_UPDATE
 
 
@@ -438,6 +439,8 @@ class LynkAPIClient(WriteOperations):
             variables["includeVulns"] = include_vulns
         if spec:
             variables["spec"] = spec
+        if spec_version:
+            variables["specVersion"] = spec_version
         if original:
             variables["original"] = original
         # Note: query uses dontPackageSbom: $package, so package should match dont_package_sbom
@@ -524,7 +527,15 @@ class LynkAPIClient(WriteOperations):
             content_type = sbom.get('contentType', 'application/json')
             filename = sbom.get('filename', 'sbom.json')
 
-            decoded_content = base64.b64decode(b64data)
+            # Unpackaged exports are returned as plain text by the API.
+            if dont_package_sbom or support_level_only:
+                return b64data, content_type, filename
+            try:
+                decoded_content = base64.b64decode(b64data, validate=True)
+                content = decoded_content.decode('utf-8')
+            except (ValueError, UnicodeError) as exc:
+                print(f'Error: Invalid encoded download content: {exc}')
+                return None, None, None
 
             # Log download details
             decoded_size = len(decoded_content)
@@ -535,7 +546,7 @@ class LynkAPIClient(WriteOperations):
                               len(b64data)), self._format_size(decoded_size),
                           compression_ratio, content_type)
 
-            return decoded_content.decode('utf-8'), content_type, filename
+            return content, content_type, filename
 
     def upload_sbom(self, sbom_file):
         """
@@ -624,10 +635,14 @@ class LynkAPIClient(WriteOperations):
 
                     if response.status_code == 200:
                         resp_json = response.json()
-                        errors = resp_json.get('data', {}).get(
-                            'sbomUpload', {}).get('errors')
-                        if errors:
-                            print(f"Error uploading sbom: {errors}")
+                        data = resp_json.get('data') if isinstance(resp_json, dict) else None
+                        payload = data.get('sbomUpload') if isinstance(data, dict) else None
+                        errors = resp_json.get('errors') if isinstance(resp_json, dict) else None
+                        if errors or not isinstance(payload, dict):
+                            print(f"Error uploading sbom: {errors or 'Missing upload result'}")
+                            return 1
+                        if payload.get('errors'):
+                            print(f"Error uploading sbom: {payload['errors']}")
                             return 1
                         print('Uploaded successfully')
                         return 0
@@ -792,16 +807,20 @@ class LynkAPIClient(WriteOperations):
                 'after': after,
             }
             result = self._make_request(VULNS_LIST, variables, 'GetVulnProductDetails')
-            if not result or 'data' not in result:
+            data = (result or {}).get('data') or {}
+            vulns_page = (data.get('sbom') or {}).get('vulns')
+            if not result or result.get('errors') or not isinstance(vulns_page, dict):
+                yield None
                 return
-            vulns_page = (result['data'].get('sbom') or {}).get('vulns') or {}
             yield vulns_page
             page_info = vulns_page.get('pageInfo') or {}
             if not page_info.get('hasNextPage'):
                 return
-            after = page_info.get('endCursor')
-            if not after:
+            next_cursor = page_info.get('endCursor')
+            if not next_cursor or next_cursor == after:
+                yield None
                 return
+            after = next_cursor
 
     def get_vulnerabilities(self, project_id, sbom_id, limit=None, page_size=100):
         """
@@ -820,6 +839,8 @@ class LynkAPIClient(WriteOperations):
         total_count = 0
         any_page = False
         for page in self._iter_vulnerability_pages(project_id, sbom_id, page_size):
+            if page is None:
+                return None
             any_page = True
             total_count = page.get('totalCount', total_count)
             all_nodes.extend(page.get('nodes', []))
@@ -902,6 +923,8 @@ class LynkAPIClient(WriteOperations):
 
         matches = []
         for page in self._iter_vulnerability_pages(project_id, sbom_id):
+            if page is None:
+                return None
             for node in page.get('nodes', []):
                 vuln = node.get('vuln') or {}
                 aliases = [vuln.get('nvdAliasId'), vuln.get('vulnId'), vuln.get('id')]
@@ -1008,18 +1031,36 @@ class LynkAPIClient(WriteOperations):
             if not result or 'errors' in result:
                 return None
 
-            attributions = result.get('data', {}).get('attributions', {})
+            attributions = (result.get('data') or {}).get('attributions')
+            if not isinstance(attributions, dict):
+                return None
             nodes = attributions.get('nodes', [])
             all_nodes.extend(nodes)
 
             page_info = attributions.get('pageInfo', {})
             if page_info.get('hasNextPage'):
-                cursor = page_info.get('endCursor')
+                next_cursor = page_info.get('endCursor')
+                if not next_cursor or next_cursor == cursor:
+                    return None
+                cursor = next_cursor
             else:
                 break
 
         logging.debug("Fetched %d attribution nodes for sbom %s", len(all_nodes), sbom_id)
         return all_nodes
+
+    def resolve_version_id(self, sbom_id):
+        """Resolve the exact SBOM and its environment; never select latest."""
+        result = self._make_request(SBOM_CONTEXT, {'sbomId': sbom_id}, 'GetSbomContext')
+        if not result or result.get('errors'):
+            return False
+        sbom = ((result.get('data') or {}).get('sbom') or {})
+        if sbom.get('id') != sbom_id or not (sbom.get('project') or {}).get('id'):
+            return False
+        self.config.ver_id = sbom_id
+        self.config.env_id = sbom['project']['id']
+        self.config.ver_status = sbom.get('vulnRunStatus', '')
+        return True
 
     def resolve_product_env(self, prod_name, env_name=None, ver_name=None):
         """
@@ -1039,7 +1080,7 @@ class LynkAPIClient(WriteOperations):
         """
         if not env_name:
             env_name = DEFAULT_ENVIRONMENT
-            print(f"No environment specified, using default environment: '{env_name}'")
+            print(f"No environment specified, using default environment: '{env_name}'", file=sys.stderr)
         env_name = env_name.lower()
 
         result = self._make_request(
@@ -1094,7 +1135,7 @@ class LynkAPIClient(WriteOperations):
             self.config.ver_id = latest['id']
             self.config.ver_status = latest.get('vulnRunStatus', '')
             ver_display = latest.get('primaryComponent', {}).get('version', latest['id'])
-            print(f"No version specified, using latest version: {ver_display}")
+            print(f"No version specified, using latest version: {ver_display}", file=sys.stderr)
 
         return True
 

@@ -67,4 +67,6 @@ When running in CI environments, PyLynk automatically captures and sends metadat
 ## Supported SBOM Formats
 
 - CycloneDX (JSON and XML)
-- SPDX (JSON and tag-value)
+- SPDX (JSON)
+
+The API upload endpoint rejects `.spdx` tag-value files; convert them to JSON first.

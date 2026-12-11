@@ -5,11 +5,14 @@ import io
 import json
 from pathlib import Path
 import sys
+import subprocess
+import shlex
 import tempfile
 import time
 from uuid import uuid4
 
-from local_creation_cases import Cases, MISSING
+from local_creation_cases import Cases, MISSING, ROOT
+from local_expanded import ExpandedCases
 
 
 def require(condition, message):
@@ -17,32 +20,45 @@ def require(condition, message):
         raise AssertionError(message)
 
 
-class IntegrationCases(Cases):
+class IntegrationCases(ExpandedCases, Cases):
     def __init__(self, env_file, report_dir):
         super().__init__(env_file, report_dir)
         self.name += '-' + uuid4().hex[:8]
 
-    def cli(self, name, args, expected='success', env=None, check=None):
-        # Observations in the older creation runner now have concrete contracts.
+    def cli(self, name, args, expected='success', env=None, check=None, verify=None):
         if expected == 'observe':
             expected = 'success'
-        data = super().cli(name, args, expected, env, check)
-        row = self.rows[-1]
-        if row['exit'] not in ((0,) if expected == 'success' else (1, 2)) or any(
-                'Traceback (most recent call last)' in row[key] for key in ('stdout', 'stderr')):
-            row['status'] = 'FAIL'
-            row['note'] = 'Unexpected exit code, timeout, or uncaught exception'
+        codes = (0,) if expected == 'success' else (1, 2) if expected == 'failure' else (expected,)
+        try:
+            result = subprocess.run([sys.executable, str(ROOT / 'pylynk.py'), *args],
+                                    cwd=self.directory, env=env or self.env,
+                                    capture_output=True, text=True, timeout=45)
+            stdout, stderr, code = self.redact(result.stdout), self.redact(result.stderr), result.returncode
+        except subprocess.TimeoutExpired:
+            stdout, stderr, code = '', 'Timed out after 45 seconds', 124
+        try:
+            data = json.loads(stdout)
+        except ValueError:
+            data = None
+        row = dict(name=name, command=shlex.join(['pylynk', *args]), expected=expected,
+                   exit=code, stdout=stdout, stderr=stderr, note='', status='PASS',
+                   kind='injected' if name.lower().startswith('injected') else getattr(self, 'case_kind', 'live'))
+        try:
+            require(code in codes, f'Expected exit {codes}; got {code}')
+            require('Traceback (most recent call last)' not in stdout + stderr, 'Uncaught exception')
+            if check:
+                check(data)
+            if verify:
+                verify(row)
+        except Exception as exc:
+            row['status'], row['note'] = 'FAIL', self.redact(str(exc)) or type(exc).__name__
+        self.rows.append(row)
         self.save()
+        print(f"{row['status']}: {name} (exit {code})", flush=True)
         return data
 
     def output_case(self, name, args, verify, expected='success', env=None):
-        self.cli(name, args, expected, env)
-        row = self.rows[-1]
-        try:
-            verify(row)
-        except Exception as exc:
-            row['status'], row['note'] = 'FAIL', self.redact(str(exc))
-        self.save()
+        return self.cli(name, args, expected, env, verify=verify)
 
     def run_commands(self):
         prod = ['--prod', self.name]
@@ -163,6 +179,7 @@ def main():
         suite = IntegrationCases(args.env_file, args.report_dir or tempfile.mkdtemp(prefix='pylynk-integration-'))
         suite.run()
         suite.run_commands()
+        suite.run_expanded()
     except Exception as exc:
         message = suite.redact(str(exc)) if suite else 'Check the .env file, localhost API URL, and token'
         print('Integration setup or prerequisite failed: ' + message, file=sys.stderr)

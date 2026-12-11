@@ -40,6 +40,7 @@ class Config:
 
         # Product/Version identifiers
         self.prod = getattr(args, 'prod', None)
+        self.prod_id = None
         self.env_id = getattr(args, 'envId', None)
         self.env = getattr(args, 'env', None)
         self.ver_id = getattr(args, 'verId', None)
@@ -70,6 +71,7 @@ class Config:
         self.exclude_parts = getattr(args, 'exclude_parts', False)
         self.include_support_status = getattr(
             args, 'include_support_status', False)
+        self.support_level_only = getattr(args, 'support_level_only', False)
         self.wait_for = getattr(args, 'wait_for', None)
         self.poll_interval = getattr(args, 'poll_interval', 10)
         self.poll_timeout = getattr(args, 'poll_timeout', 300)

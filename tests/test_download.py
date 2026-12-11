@@ -29,6 +29,29 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(self.client._make_request.call_args.args[1], {
             'projectId': 'environment-id', 'sbomId': 'version-id', 'original': True})
 
+    def test_specification_version_is_sent_to_server(self):
+        self.client.download_sbom(ver_id='version-id', spec='CycloneDX', spec_version='1.4')
+        query, variables = self.client._make_request.call_args.args
+        self.assertIn('specVersion: $specVersion', query)
+        self.assertEqual(variables['specVersion'], '1.4')
+
+    def test_unpackaged_response_is_plain_text(self):
+        self.client._make_request.return_value['data']['sbom']['download']['content'] = '{"name":"Ω"}'
+        result = self.client.download_sbom(ver_id='version-id', dont_package_sbom=True)
+        self.assertEqual(result[0], '{"name":"Ω"}')
+
+    def test_support_csv_response_is_plain_text(self):
+        response = self.client._make_request.return_value['data']['sbom']['download']
+        response.update(content='Name,Status\nfixture,supported\n', contentType='text/csv')
+        result = self.client.download_sbom(ver_id='version-id', support_level_only=True)
+        self.assertEqual(result[0], response['content'])
+        self.assertEqual(result[1], 'text/csv')
+
+    def test_invalid_encoded_content_is_an_operational_error(self):
+        self.client._make_request.return_value['data']['sbom']['download']['content'] = 'not base64 Ω'
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.client.download_sbom(ver_id='version-id'), (None, None, None))
+
     def test_missing_version_fails_without_request(self):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(self.client.download_sbom(env_id='environment-id'), (None, None, None))

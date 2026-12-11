@@ -41,7 +41,9 @@ def execute(api_client, config):
         return 0
 
     # Resolve product/environment/version (latest picked if --ver omitted)
-    if not api_client.resolve_product_env(config.prod, config.env, config.ver):
+    resolved = (api_client.resolve_version_id(config.ver_id) if config.ver_id else
+                api_client.resolve_product_env(config.prod, config.env, config.ver))
+    if not resolved:
         print('Could not resolve product, environment, or version')
         return 1
 
@@ -52,7 +54,11 @@ def execute(api_client, config):
     # Fetch vulnerabilities
     vulns_data = api_client.get_vulnerabilities(config.env_id, config.ver_id)
 
-    if not vulns_data or not vulns_data.get('nodes'):
+    if vulns_data is None:
+        print('Failed to fetch vulnerabilities')
+        return 1
+
+    if not vulns_data.get('nodes'):
         print('No vulnerabilities found')
         return 0
 

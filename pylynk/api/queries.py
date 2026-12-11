@@ -122,7 +122,7 @@ query GetProductsLite($first: Int) {
 # Query to download an SBOM (current server format)
 SBOM_DOWNLOAD = """
 query downloadSbom($projectId: Uuid, $sbomId: Uuid!, $includeVulns: Boolean,
-                   $spec: SbomSpec, $original: Boolean, $package: Boolean,
+                   $spec: SbomSpec, $specVersion: String, $original: Boolean, $package: Boolean,
                    $lite: Boolean, $excludeParts: Boolean,
                    $supportLevelOnly: Boolean, $includeSupportStatus: Boolean,
                    $requireCompleted: [SbomProcessingStageEnum!]) {
@@ -131,6 +131,7 @@ query downloadSbom($projectId: Uuid, $sbomId: Uuid!, $includeVulns: Boolean,
       sbomId: $sbomId
       includeVulns: $includeVulns
       spec: $spec
+      specVersion: $specVersion
       original: $original
       dontPackageSbom: $package
       lite: $lite
@@ -157,7 +158,7 @@ query downloadSbom($projectId: Uuid, $sbomId: Uuid!, $includeVulns: Boolean,
 SBOM_DOWNLOAD_NEW = """
 query downloadSbom($projectId: Uuid, $sbomId: Uuid, $projectName: String,
                    $projectGroupName: String, $versionName: String,
-                   $includeVulns: Boolean, $spec: SbomSpec, $original: Boolean,
+                   $includeVulns: Boolean, $spec: SbomSpec, $specVersion: String, $original: Boolean,
                    $package: Boolean, $lite: Boolean, $excludeParts: Boolean,
                    $supportLevelOnly: Boolean, $includeSupportStatus: Boolean,
                    $requireCompleted: [SbomProcessingStageEnum!]) {
@@ -167,6 +168,7 @@ query downloadSbom($projectId: Uuid, $sbomId: Uuid, $projectName: String,
       sbomId: $sbomId
       includeVulns: $includeVulns
       spec: $spec
+      specVersion: $specVersion
       original: $original
       dontPackageSbom: $package
       lite: $lite
@@ -519,6 +521,17 @@ query WriteVersions($id: Uuid!, $after: String) {
       }
       pageInfo { hasNextPage endCursor }
     }
+  }
+}
+"""
+
+# Resolve an explicit version without substituting the latest version.
+SBOM_CONTEXT = """
+query GetSbomContext($sbomId: Uuid!) {
+  sbom(sbomId: $sbomId) {
+    id
+    vulnRunStatus
+    project { id }
   }
 }
 """
