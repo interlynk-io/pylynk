@@ -26,7 +26,7 @@ Cases marked `observe` record behavior without prescribing a duplicate-handling 
 | Environment selection | Omitted environment, mixed-case `production`, environment ID | Default to `default`; environment names are case-insensitive; IDs work with a primary name |
 | Invalid selection | Missing product/environment, malformed or unknown IDs, conflicting names and IDs | Nonzero exit; no target guessed |
 | Required version fields | Missing/blank label, blank primary name, ID without primary name | Fail before creating a version |
-| Component kind | Unsupported kind | Reject invalid kind; currently a known failing expectation |
+| Component kind | Unsupported kind | Reject invalid kind before creating an SBOM |
 | Drafts | Create without `--finalize`, list by name | Persist and list drafts immediately |
 | Finalization | Create with `--finalize` | Persist lifecycle `created` after primary creation |
 | Finalized version edits | Copy a component into a finalized version | Backend changes lifecycle to `edited` |
@@ -34,59 +34,48 @@ Cases marked `observe` record behavior without prescribing a duplicate-handling 
 | Explicit target | Omitted version, conflicting selectors, wrong product-name case | Fail; never select latest |
 | Component selection | Same name with different versions, explicit version | Reject ambiguity; select exact name/version |
 | Copy metadata | License expression and SHA-256 checksum | Preserve metadata and create a new component ID |
-| Copy twice | Same component copied twice | Record whether backend rejects or creates another independent copy |
+| Copy twice | Default copy and `--check-duplicate` | Default creates an independent copy; checked copy rejects an existing name/version |
 | Duplicate copied names | Select duplicates by name and version | Reject ambiguity; use component ID to disambiguate |
 | Part boundaries | Component exists only in an attached part | Source search excludes parts |
 | Invalid component selection | Missing source version, nonexistent component ID, conflicting selectors | Nonzero exit |
 | Primary preservation | Copy into an existing target | Target primary remains unchanged |
 | Partial primary creation | Inject error for `CreateComponent` | Nonzero exit, persisted draft, recoverable SBOM ID |
 | Partial finalization | Inject error for `FinalizeVersion` | Nonzero exit, persisted draft and primary, recovery IDs |
-| Duplicate version labels | Create identical labels twice, then resolve by name | Record replacement behavior; verify the earlier version becomes an alternative and names resolve to the new direct version |
+| Duplicate version labels | Default creation, then `--replace` | Default rejects; explicit replacement makes the earlier version an alternative |
 
 The two injected failures use a temporary localhost HTTP proxy. All other requests
 reach the real server; only the named mutation receives a simulated GraphQL error.
 These verify recovery behavior, not actual backend authorization failures.
 
-## Additional isolated tests
+## Backend regression coverage
 
-These need separate fixtures or a transactional backend test rather than the live
-runner above:
+The companion backend tests cover:
 
-- Read-only, product-scoped, and cross-organization credentials: verify denied
-  writes and that inaccessible IDs do not reveal another tenant's resources.
-- Part cycles (`A → B → A`, including deeper cycles): verify rejection in an
-  isolated transaction. Do not leave cycles in the live server's background-job data.
-- Concurrent same-name product creation and duplicate part attachment: verify
-  uniqueness and clear errors under races.
-- More than 100 products, environments, versions, or components: verify all pages
-  and ambiguity spanning pages. Python regressions already cover selected paging cases.
-- Finalization twice, finalization of archived versions, and writes to disabled
-  environments: verify lifecycle and permission errors using isolated fixtures.
-- A response lost *after* a successful mutation: reconcile stored state before
-  retrying; creation is not guaranteed to be idempotent.
-- Rich metadata: supported checksum algorithms, Unicode, long names, null/empty
-  fields, and unsupported metadata. Check preservation and explicit limitations.
+- Invalid kinds leave components and the current primary unchanged.
+- Duplicate labels are checked under an environment lock; explicit replacement
+  succeeds even when timestamps would otherwise favor the earlier version.
+- Two simultaneous primary creates with the same label produce one success and
+  one recoverable rejection. Two simultaneous checked copies produce one component.
+- Duplicate and opposite part links are serialized; self-links and deeper cycles
+  are rejected. No cyclic graph is left in the live server.
+- Read-only roles, product-scoped tokens, and cross-organization component targets
+  cannot bypass authorization.
 
-## Observed on the local server
+Remaining extended scenarios include response loss *after* a committed write,
+concurrent product-name creation, pagination with large live fixtures, and rich
+Unicode/metadata combinations. Creation is not generally idempotent; reconcile
+stored IDs before retrying after a lost response.
 
-The confirmed live run exercised 39 cases: 38 passed and one exposed the unsupported-kind
-validation gap. Reports for that run are in `/tmp/pylynk-edge-cases-confirmed/`.
-Follow-up inspection confirmed that duplicate
-version creation replaces the earlier direct version: the earlier ID remains
-accessible as an alternative. Name lookup therefore has one direct match, rather
-than overlooking an ambiguity. The runner checks this state explicitly.
+## Confirmed local results after fixes
 
-Notable behaviors:
+All **43 live cases passed**. Reports are in `/tmp/pylynk-edge-cases-fixed/`.
 
-- **Validation gap:** `--kind not-a-valid-kind` is accepted. The suite retains a
-  failing expectation so this remains visible until validation is implemented.
-- Duplicate product names and part links are rejected.
-- Copying the same component twice creates two independent records. Name/version
-  lookup then fails as ambiguous, requiring a component ID.
-- Copying into a finalized version changes its lifecycle from `created` to `edited`.
+- Unsupported kinds are rejected before a version is created.
+- Existing version labels require explicit `--replace`.
+- Repeated copies remain independent by default. `--check-duplicate` rejects an
+  exact name/version already directly in the target, including its primary.
+- Finalized versions become `edited` when components change, as before.
 - Environment names ignore case but do not trim surrounding whitespace. Product
-  names are exact and case-sensitive in CLI lookup.
+  names remain exact and case-sensitive in CLI lookup.
 - Both injected failure stages preserve actual server-side drafts and return
   recoverable IDs. The finalization failure also preserves the primary component.
-
-These are observations, not fixes. The test suite does not change application behavior.

@@ -328,3 +328,6 @@ pylynk components copy --prod "my-app" --ver "1.0.0" --componentId COMPONENT_ID 
 
 The companion backend repeats this check under an environment lock so competing
 checked copies cannot both succeed. Without the option, repeated copies are allowed.
+
+The backend rejects self-links and indirect part cycles, including simultaneous
+opposite links. Duplicate part attachments return a validation error.

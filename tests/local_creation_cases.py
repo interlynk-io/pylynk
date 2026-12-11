@@ -198,6 +198,7 @@ class Cases:
                 '--part-env', 'development', '--part-ver', 'source-1']
         self.cli('Attach named cross-environment part', part + ['--output', 'json'])
         self.cli('Duplicate part attachment', part, 'failure')
+        self.cli('Reject reverse edge cycle', ['parts', 'add', '--verId', source_id, '--partId', target_id], 'failure')
         self.cli('Self part link', ['parts', 'add', '--verId', target_id, '--partId', target_id], 'failure')
         self.cli('Nonexistent part ID', ['parts', 'add', '--verId', target_id, '--partId', MISSING], 'failure')
         self.cli('Missing explicit target version', ['parts', 'add', '--prod', self.name, '--partId', source_id], 'failure')
@@ -214,6 +215,11 @@ class Cases:
         copied = next(c for c in self.sbom(target_id)['components']['nodes'] if c['id'] == one['componentId'])
         require(copied['licensesExp'] == 'MIT' and copied['checksums'][0]['alg'] == 'SHA-256', 'Copy lost metadata')
         self.rows[-1]['note'] = 'Copied selected version with MIT license and SHA-256 checksum; new component ID'
+        self.cli('Optional copy guard rejects existing name/version',
+                 copy + ['--component-version', '1', '--check-duplicate'], 'failure')
+        self.cli('Optional copy guard allows a different version',
+                 copy + ['--component-version', '2', '--check-duplicate', '--output', 'json'])
+
         self.cli('Copy source by ID', ['components', 'copy', '--verId', finalized['versionId'], '--componentId', a,
                                        '--output', 'json'], check=lambda d: require(
             self.sbom(finalized['versionId'])['lifecycle'] == 'edited', 'Expected finalized version to become edited'))
@@ -247,10 +253,13 @@ class Cases:
             self.resources[operation + 'Partial'] = data
             self.rows[-1]['note'] = 'Simulated error; actual draft persists and recovery ID returned'
         first = create('First duplicate version label', '--env', 'development', '--ver', 'duplicate-label')
-        second = create('Repeat duplicate version label', '--env', 'development', '--ver', 'duplicate-label', expected='observe')
+        create('Repeat duplicate version label is rejected', '--env', 'development',
+               '--ver', 'duplicate-label', expected='failure')
+        second = create('Explicitly replace duplicate version label', '--env', 'development',
+                        '--ver', 'duplicate-label', '--replace')
         self.resources['duplicateVersions'] = [first, second]
         if second:
-            self.rows[-1]['note'] = 'Server accepted another version with the same label; inspecting name resolution next'
+            self.rows[-1]['note'] = 'Explicit replacement accepted; inspecting name resolution next'
         resolved = self.cli('Resolve duplicate version label', ['parts', 'add', '--prod', self.name, '--env', 'development',
                  '--ver', 'duplicate-label', '--partId', source_id, '--output', 'json'], 'observe')
         if resolved and second:
