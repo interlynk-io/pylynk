@@ -42,7 +42,9 @@ def _execute_attribution(api_client, config):
     """Execute the attribution report."""
     # Resolve product, environment, and version with a targeted query
     # If --ver is omitted, the latest version (by createdAt) is auto-selected
-    if not api_client.resolve_product_env(config.prod, config.env, config.ver):
+    resolved = (api_client.resolve_version_id(config.ver_id) if config.ver_id else
+                api_client.resolve_product_env(config.prod, config.env, config.ver))
+    if not resolved:
         print(f"Error: Could not resolve product '{config.prod}', environment '{config.env or 'default'}'"
               + (f", or version '{config.ver}'" if config.ver else ""))
         return 1
@@ -65,7 +67,11 @@ def _execute_attribution(api_client, config):
         return 0
 
     rows = _flatten_attribution_nodes(nodes, config.include_license_text)
-    _write_csv(rows, config.output_file, config.include_license_text)
+    try:
+        _write_csv(rows, config.output_file, config.include_license_text)
+    except OSError as exc:
+        print(f'Error writing report: {exc}')
+        return 1
     return 0
 
 

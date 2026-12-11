@@ -96,32 +96,37 @@ def execute(api_client, config):
     # Determine output filename
     output_file = config.output_file or filename
 
-    # Handle different content types
-    if content_type == CONTENT_TYPE_JSON and not config.original:
-        # Parse and format JSON
-        try:
-            sbom_data = json.loads(content)
-            format_json(sbom_data, output_file)
-        except json.JSONDecodeError:
-            # If JSON parsing fails, write as-is
+    try:
+        # Handle different content types
+        if content_type == CONTENT_TYPE_JSON and not config.original:
+            # Parse and format JSON
+            try:
+                sbom_data = json.loads(content)
+                format_json(sbom_data, output_file)
+            except json.JSONDecodeError:
+                # If JSON parsing fails, write as-is
+                if output_file:
+                    with open(output_file, 'w') as f:
+                        f.write(content)
+                else:
+                    print(content)
+        elif content_type == CONTENT_TYPE_CSV:
+            # CSV content (support level only)
             if output_file:
                 with open(output_file, 'w') as f:
                     f.write(content)
             else:
                 print(content)
-    elif content_type == CONTENT_TYPE_CSV:
-        # CSV content (support level only)
-        if output_file:
-            with open(output_file, 'w') as f:
-                f.write(content)
         else:
-            print(content)
-    else:
-        # XML or original content - write as-is
-        if output_file:
-            with open(output_file, 'w') as f:
-                f.write(content)
-        else:
-            print(content)
+            # XML or original content - write as-is
+            if output_file:
+                with open(output_file, 'w') as f:
+                    f.write(content)
+            else:
+                print(content)
+
+    except OSError as exc:
+        print(f'Error writing download: {exc}')
+        return 1
 
     return 0

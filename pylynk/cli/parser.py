@@ -20,6 +20,20 @@ import sys
 from pylynk.constants import DEFAULT_GATE_TIMEOUT, DEFAULT_GATE_POLL_INTERVAL, COMPONENT_KINDS
 
 
+def nonnegative_int(value):
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError('must be zero or greater')
+    return number
+
+
+def positive_int(value):
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError('must be greater than zero')
+    return number
+
+
 class CustomArgumentParser(argparse.ArgumentParser):
     """Custom argument parser with improved error messages."""
 
@@ -362,7 +376,7 @@ Examples:
   pylynk upload --prod 'my-product' --env 'production' --sbom sbom.json
   pylynk upload --prod 'my-product' --sbom sbom.json --retries 5
 
-Supported SBOM formats: CycloneDX (JSON/XML), SPDX (JSON/tag-value)
+Supported SBOM formats: CycloneDX (JSON/XML), SPDX (JSON)
 '''
     upload_parser = subparsers.add_parser(
         "upload",
@@ -376,7 +390,7 @@ Supported SBOM formats: CycloneDX (JSON/XML), SPDX (JSON/tag-value)
     add_environment_argument(upload_parser)
     upload_parser.add_argument("--sbom", required=True, metavar='FILE',
                                help="Path to SBOM file")
-    upload_parser.add_argument("--retries", type=int, default=3, metavar='N',
+    upload_parser.add_argument("--retries", type=nonnegative_int, default=3, metavar='N',
                                help="Number of upload retries (default: 3)")
 
     # Download command
@@ -421,12 +435,14 @@ Note: Requires either --verId OR all of --prod, --env, and --ver
                                  help="Exclude parts from SBOM")
     download_parser.add_argument("--include-support-status", action="store_true",
                                  help="Include support status")
+    download_parser.add_argument("--support-level-only", action="store_true",
+                                 help="Download component support status as CSV")
     download_parser.add_argument("--wait-for", metavar='STAGES',
                                  help="Wait for processing stages before download "
                                       "(comma-separated: automation,vuln-scan,policy-scan)")
-    download_parser.add_argument("--poll-interval", type=int, default=10, metavar='SECS',
+    download_parser.add_argument("--poll-interval", type=positive_int, default=10, metavar='SECS',
                                  help="Seconds between polling attempts when using --wait-for (default: 10)")
-    download_parser.add_argument("--poll-timeout", type=int, default=300, metavar='SECS',
+    download_parser.add_argument("--poll-timeout", type=nonnegative_int, default=300, metavar='SECS',
                                  help="Maximum seconds to wait for processing (default: 300)")
 
     # Gate command
@@ -467,10 +483,10 @@ the latest-version fallback is disabled because it is racy in CI).
     gate_parser.add_argument("--no-wait", action='store_false', dest='wait',
                              help="Check current state once instead of waiting "
                                   "for the policy scan to finish")
-    gate_parser.add_argument("--timeout", type=int, default=DEFAULT_GATE_TIMEOUT, metavar='SECS',
+    gate_parser.add_argument("--timeout", type=nonnegative_int, default=DEFAULT_GATE_TIMEOUT, metavar='SECS',
                              help="Total seconds to wait for resolution and policy scan "
                                   f"(default: {DEFAULT_GATE_TIMEOUT})")
-    gate_parser.add_argument("--poll-interval", type=int, default=DEFAULT_GATE_POLL_INTERVAL, metavar='SECS',
+    gate_parser.add_argument("--poll-interval", type=positive_int, default=DEFAULT_GATE_POLL_INTERVAL, metavar='SECS',
                              help="Seconds between polling attempts "
                                   f"(default: {DEFAULT_GATE_POLL_INTERVAL})")
     add_output_format_group(gate_parser, include_csv=False)

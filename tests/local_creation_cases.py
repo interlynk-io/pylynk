@@ -53,13 +53,13 @@ class Cases:
     def save(self):
         (self.directory / 'results.json').write_text(json.dumps({
             'productName': self.name, 'resources': self.resources, 'cases': self.rows}, indent=2))
-        lines = [f'# Local creation edge cases: {self.name}', '',
+        lines = [f'# Local CLI cases: {self.name}', '',
                  'Test resources are retained for inspection. Fault-injection cases are simulated failures.', '',
-                 '| Case | Expected | Result | Observed |', '|---|---|---|---|']
+                 '| Case | Kind | Expected | Result | Observed |', '|---|---|---|---|---|']
         for row in self.rows:
             observed = row.get('note') or row['stderr'] or row['stdout']
             observed = observed.replace('\n', ' ').replace('|', '\\|')[:450]
-            lines.append(f"| {row['name']} | {row['expected']} | {row['status']} (exit {row['exit']}) | {observed} |")
+            lines.append(f"| {row['name']} | {row.get('kind', 'live')} | {row['expected']} | {row['status']} (exit {row['exit']}) | {observed} |")
         (self.directory / 'results.md').write_text('\n'.join(lines) + '\n')
 
     def cli(self, name, args, expected='success', env=None, check=None):
