@@ -15,6 +15,16 @@ def execute(client, args):
             target = client.write_version(args.prod, args.env, args.ver, args.verId)
             source = client.write_version(args.part_prod, args.part_env, args.part_ver, args.partId)
             result = client.add_part(target, source)
+        elif args.subcommand == 'components':
+            if args.componentId and any(value is not None for value in (
+                    args.from_prod, args.from_env, args.from_ver, args.from_verId,
+                    args.component_version)):
+                raise WriteError('Use --componentId or source/component names, not both')
+            target = client.write_version(args.prod, args.env, args.ver, args.verId)
+            source = None if args.componentId else client.write_version(
+                args.from_prod, args.from_env, args.from_ver, args.from_verId)
+            result = client.copy_component(target, args.componentId, source,
+                                           args.component, args.component_version)
     except WriteError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         if exc.partial:

@@ -71,8 +71,7 @@ class WriteOperations:
                                 f"product named {product!r}")
         environments = self._connection(
             queries.WRITE_ENVIRONMENTS, 'WriteEnvironments', {'id': selected['id']},
-            lambda data: next(iter((data.get('organization') or {}).get(
-                'projectGroups', {}).get('nodes') or []), {}).get('projects'))
+            lambda data: (data.get('projectGroup') or {}).get('projects'))
         name = environment if environment is not None else 'default'
         return self._unique([e for e in environments if e['name'].lower() == name.lower()],
                             f"environment named {name!r}")
@@ -122,3 +121,39 @@ class WriteOperations:
                            {'parentSbomId': target_version_id, 'partSbomId': part_version_id})
         return {'partLinkId': part['id'], 'versionId': target_version_id,
                 'partVersionId': part_version_id}
+
+    def copy_component(self, target_version_id, component_id=None, source_version_id=None,
+                       name=None, version=None):
+        if not target_version_id:
+            raise WriteError("Target version ID is required")
+        if component_id:
+            if any(value is not None for value in (source_version_id, name, version)):
+                raise WriteError("Use --componentId or source version and component names, not both")
+            source = self._read(queries.COPY_COMPONENT_BY_ID, 'CopyComponentById',
+                                {'id': component_id}).get('component')
+            if not source:
+                raise WriteError(f"Component {component_id} not found")
+        else:
+            if not source_version_id or not name or not name.strip():
+                raise WriteError("Source version and component name are required")
+            components = self._connection(
+                queries.COPY_COMPONENTS, 'CopyComponents', {'sbomId': source_version_id},
+                lambda data: (data.get('sbom') or {}).get('components'))
+            matches = [c for c in components if c['name'] == name and
+                       (version is None or c.get('version') == version)]
+            source = self._unique(matches, f"component named {name!r}")
+        fields = ('name', 'version', 'kind', 'purl', 'cpes', 'internal', 'description',
+                  'scope', 'copyright', 'group', 'properties', 'checksums', 'externalUrls')
+        inputs = {key: source[key] for key in fields if source.get(key) is not None}
+        if not inputs.get('name') or not inputs.get('kind'):
+            raise WriteError("Source component must have a name and kind")
+        if source.get('licensesExp') is not None:
+            inputs['licenses'] = {'licensesExp': source['licensesExp']}
+        if 'checksums' in inputs:
+            inputs['checksums'] = [dict(checksum, alg=checksum['alg'].upper().replace('-', '_'))
+                                   for checksum in inputs['checksums']]
+        inputs.update(sbomId=target_version_id, primary=False)
+        created = self._write(mutations.COMPONENT_CREATE, 'CreateComponent',
+                              'componentCreate', 'component', inputs)
+        return {'componentId': created['id'], 'sourceComponentId': source['id'],
+                'versionId': target_version_id}

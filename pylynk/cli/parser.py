@@ -309,6 +309,24 @@ Examples:
     add_write_target_arguments(part_add, 'part-', '--partId')
     add_output_format_group(part_add, include_csv=False)
 
+    components_parser = subparsers.add_parser('components', help='Copy individual components')
+    component_actions = components_parser.add_subparsers(dest='write_action', required=True)
+    component_copy = component_actions.add_parser(
+        'copy', help='Copy one component into an explicitly selected version',
+        epilog='Example: pylynk components copy --prod my-app --ver 1 --from-prod reference --from-ver 2 --component openssl',
+        parents=[_create_base_parser()])
+    add_write_target_arguments(component_copy)
+    component_copy.add_argument('--from-prod', help='Source product name')
+    component_copy.add_argument('--from-env', help='Source environment (default: default)')
+    source_version = component_copy.add_mutually_exclusive_group()
+    source_version.add_argument('--from-ver', help='Source version label')
+    source_version.add_argument('--from-verId', help='Source version/SBOM ID')
+    component_selector = component_copy.add_mutually_exclusive_group(required=True)
+    component_selector.add_argument('--component', help='Exact source component name')
+    component_selector.add_argument('--componentId', help='Source component ID')
+    component_copy.add_argument('--component-version', help='Component version to disambiguate its name')
+    add_output_format_group(component_copy, include_csv=False)
+
     # Status command
     status_epilog = '''
 Examples:

@@ -77,8 +77,8 @@ class VersionCreateTests(unittest.TestCase):
             {'data': {'organization': {'projectGroups': {'nodes': [{'id': 'other', 'name': 'app-other'}],
                 'pageInfo': {'hasNextPage': True, 'endCursor': 'next'}}}}},
             {'data': {'organization': {'projectGroups': {'nodes': [{'id': 'p', 'name': 'app'}]}}}},
-            {'data': {'organization': {'projectGroups': {'nodes': [{'projects': {
-                'nodes': [{'id': 'env', 'name': 'default'}]}}]}}}}])
+            {'data': {'projectGroup': {'projects': {
+                'nodes': [{'id': 'env', 'name': 'default'}]}}}}])
         self.assertEqual(client.write_environment('app')['id'], 'env')
         self.assertEqual(client._make_request.call_args_list[1].args[1]['after'], 'next')
 
@@ -120,3 +120,111 @@ class PartTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(create.execute(self.client, args), 0)
         self.client.add_part.assert_called_once_with('old', 'child')
+
+
+class ComponentCopyTests(unittest.TestCase):
+    def setUp(self):
+        self.client = LynkAPIClient(SimpleNamespace())
+        self.source = {'id': 'source', 'name': 'openssl', 'version': '3', 'kind': 'library',
+                       'primary': True, 'internal': False, 'licensesExp': 'MIT',
+                       'checksums': [{'alg': 'SHA-256', 'content': 'hash'}],
+                       'externalUrls': [{'name': 'website', 'url': 'https://example.com'}]}
+        self.client._write = Mock(return_value={'id': 'copy'})
+
+    def test_copy_by_id_preserves_metadata_and_clears_primary(self):
+        self.client._read = Mock(return_value={'component': self.source})
+        result = self.client.copy_component('target', component_id='source')
+        self.assertEqual(result['componentId'], 'copy')
+        inputs = self.client._write.call_args.args[-1]
+        self.assertFalse(inputs['primary'])
+        self.assertFalse(inputs['internal'])
+        self.assertEqual(inputs['licenses'], {'licensesExp': 'MIT'})
+        self.assertEqual(inputs['checksums'], [{'alg': 'SHA_256', 'content': 'hash'}])
+        self.assertNotIn('id', inputs)
+
+    def test_names_and_ambiguity(self):
+        other = dict(self.source, id='other', version='2')
+        self.client._connection = Mock(return_value=[self.source, other])
+        with self.assertRaises(WriteError):
+            self.client.copy_component('target', source_version_id='sbom', name='openssl')
+        self.client._write.assert_not_called()
+        self.client.copy_component('target', source_version_id='sbom', name='openssl', version='3')
+        self.assertEqual(self.client._write.call_args.args[-1]['version'], '3')
+
+    def test_invalid_source(self):
+        self.client._read = Mock(return_value={'component': None})
+        with self.assertRaises(WriteError):
+            self.client.copy_component('target', component_id='missing')
+        self.client._write.assert_not_called()
+
+    def test_cli_conflicts_and_defaults(self):
+        parser = create_parser()
+        args = parser.parse_args(['components', 'copy', '--prod', 'app', '--ver', '1',
+                                  '--from-prod', 'reference', '--from-ver', '2', '--component', 'openssl'])
+        self.client.write_version = Mock(side_effect=['target', 'source'])
+        self.client.copy_component = Mock(return_value={'componentId': 'new'})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(create.execute(self.client, args), 0)
+        self.assertEqual(self.client.write_version.call_args_list[1].args, ('reference', None, '2', None))
+        args = parser.parse_args(['components', 'copy', '--verId', 'target',
+                                  '--componentId', 'c', '--from-prod', 'conflict'])
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(create.execute(self.client, args), 1)
+
+
+class WriteFailureTests(unittest.TestCase):
+    def test_mutation_failures_never_report_success(self):
+        client = LynkAPIClient(SimpleNamespace())
+        for field, invoke in (
+            ('sbomCreate', lambda: client.create_version('1', environment_id='env', name='app')),
+            ('sbomPartCreate', lambda: client.add_part('target', 'source')),
+            ('componentCreate', lambda: client.copy_component('target', component_id='source')),
+        ):
+            client._read = Mock(return_value={'component': {'id': 'source', 'name': 'lib', 'kind': 'library'}})
+            for response in (None, {'errors': [{'message': 'Invalid ID'}]},
+                             {'data': {field: {'errors': ['Permission denied']}}}):
+                with self.subTest(field=field, response=response):
+                    client._make_request = Mock(return_value=response)
+                    with self.assertRaises(WriteError):
+                        invoke()
+
+    def test_cli_partial_result_contains_recoverable_id(self):
+        import json
+        client = Mock()
+        client.create_version.side_effect = WriteError('Primary creation failed', {'versionId': 'saved'})
+        args = create_parser().parse_args(['vers', 'create', '--prod', 'app', '--ver', '1', '--output', 'json'])
+        output, error = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(error):
+            self.assertEqual(create.execute(client, args), 1)
+        self.assertEqual(json.loads(output.getvalue())['partial']['versionId'], 'saved')
+        self.assertIn('Primary creation failed', error.getvalue())
+
+    def test_main_dispatches_all_write_commands(self):
+        from unittest.mock import patch
+        from pylynk.__main__ import main
+        commands = [
+            ['prods', 'create', '--name', 'app'],
+            ['vers', 'create', '--prod', 'app', '--ver', '1'],
+            ['parts', 'add', '--verId', 'target', '--partId', 'source'],
+            ['components', 'copy', '--verId', 'target', '--componentId', 'source'],
+        ]
+        for command in commands:
+            with self.subTest(command=command), patch('sys.argv', ['pylynk'] + command), \
+                    patch('pylynk.__main__.LynkAPIClient') as client_type, \
+                    patch('pylynk.cli.commands.create.execute', return_value=0) as execute:
+                client_type.return_value.initialize_minimal.return_value = True
+                self.assertEqual(main(), 0)
+                execute.assert_called_once()
+
+    def test_component_search_paginates_before_deciding_uniqueness(self):
+        client = LynkAPIClient(SimpleNamespace())
+        component = {'id': 'one', 'name': 'lib', 'kind': 'library'}
+        client._make_request = Mock(side_effect=[
+            {'data': {'sbom': {'components': {'nodes': [component],
+                'pageInfo': {'hasNextPage': True, 'endCursor': 'next'}}}}},
+            {'data': {'sbom': {'components': {'nodes': [dict(component, id='two')]}}}},
+        ])
+        client._write = Mock()
+        with self.assertRaises(WriteError):
+            client.copy_component('target', source_version_id='source', name='lib')
+        client._write.assert_not_called()

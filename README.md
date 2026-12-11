@@ -234,9 +234,9 @@ pylynk prods create --name "my-app" --output json
 
 Returns the product ID and the backend-created `default`, `development`, and
 `production` environments with their IDs. Existing `pylynk prods` still lists products.
-API and permission errors exit nonzero. The backend currently requires a human-user
-credential for product creation (`HUMAN_USER_REQUIRED` for API keys); this CLI does
-not bypass that restriction.
+API and permission errors exit nonzero. API-key creation requires the companion
+backend update and an unscoped token with product-creation permission. Product-scoped
+tokens cannot create new products. Older servers may return `HUMAN_USER_REQUIRED`.
 
 ### Create versions without an upload
 
@@ -269,3 +269,24 @@ explicit: writes never select latest. `--partId` is the source version/SBOM ID,
 not a product-container ID or part-link ID. The returned `partLinkId` identifies
 the new relationship. Name and ID selection may be mixed for different targets.
 Ambiguous names, self-links, and API errors fail with a nonzero exit status.
+
+### Copy individual components
+
+```bash
+pylynk components copy --prod "my-app" --ver "1.0.0" --from-prod "reference-app" --from-ver "3.0.0" --component "openssl" --component-version "3.2.1"
+pylynk components copy --prod "my-app" --env production --ver "1.0.0" --from-prod "reference-app" --from-env production --from-ver "3.0.0" --component "openssl"
+pylynk components copy --verId TARGET_VERSION_ID --componentId COMPONENT_ID
+pylynk components copy --prod "my-app" --ver "1.0.0" --from-verId SOURCE_VERSION_ID --component "openssl"
+```
+
+`--env` and `--from-env` default to `default`. Component names are exact matches;
+`--component-version` is optional when the name is unique within the source version.
+Ambiguous matches report candidates and do not write. Source searches exclude parts.
+
+Creates an independent non-primary component with a new ID. Copies name, version,
+kind, PURL, CPEs, internal flag, description, scope, copyright, group, license
+expression, properties, checksums, and external URLs when present. Does not copy
+source IDs, dependencies, VEX history, findings, suppliers, or other unsupported
+metadata, and does not attach the source SBOM or synchronize later changes.
+Returns source/new component IDs and target version ID. `--componentId` requires
+a backend supporting component lookup without `sbomId`.

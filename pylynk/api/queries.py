@@ -471,15 +471,38 @@ query WriteProducts($name: String!, $after: String) {
 """
 
 WRITE_ENVIRONMENTS = """
-query WriteEnvironments($id: ID!, $after: String) {
-  organization {
-    projectGroups(ids: [$id], first: 1) {
+query WriteEnvironments($id: Uuid!, $after: String) {
+  projectGroup(id: $id) {
+    projects(first: 100, after: $after) {
+      nodes { id name sboms { id primaryComponent { version } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"""
+
+
+COPY_COMPONENT_FIELDS = """
+  id name version kind purl cpes internal description scope copyright group
+  licensesExp properties checksums { alg content } externalUrls { name url }
+"""
+
+COPY_COMPONENT_BY_ID = """
+query CopyComponentById($id: Uuid!) {
+  component(id: $id) {
+""" + COPY_COMPONENT_FIELDS + """
+  }
+}
+"""
+
+COPY_COMPONENTS = """
+query CopyComponents($sbomId: Uuid!, $after: String) {
+  sbom(sbomId: $sbomId) {
+    components(sbomId: $sbomId, includeParts: false, first: 100, after: $after) {
       nodes {
-        projects(first: 100, after: $after) {
-          nodes { id name sboms { id primaryComponent { version } } }
-          pageInfo { hasNextPage endCursor }
-        }
+""" + COPY_COMPONENT_FIELDS + """
       }
+      pageInfo { hasNextPage endCursor }
     }
   }
 }
