@@ -35,3 +35,49 @@ class ProductCreateTests(unittest.TestCase):
         self.client.create_product = Mock(side_effect=WriteError('denied'))
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(create.execute(self.client, args), 1)
+
+
+class VersionCreateTests(unittest.TestCase):
+    def setUp(self):
+        self.client = LynkAPIClient(SimpleNamespace())
+        self.client.write_environment = Mock(return_value={'id': 'env'})
+
+    def test_defaults_and_primary(self):
+        self.client._write = Mock(side_effect=[{'id': 'sbom'}, {'id': 'component'}])
+        result = self.client.create_version('1.0', product='app')
+        self.client.write_environment.assert_called_once_with('app', None)
+        self.assertEqual(result['versionId'], 'sbom')
+        self.assertEqual(self.client._write.call_args.args[-1], {
+            'sbomId': 'sbom', 'name': 'app', 'kind': 'application', 'version': '1.0', 'primary': True})
+
+    def test_partial_failure(self):
+        self.client._write = Mock(side_effect=[{'id': 'sbom'}, WriteError('denied')])
+        with self.assertRaises(WriteError) as caught:
+            self.client.create_version('1.0', product='app')
+        self.assertEqual(caught.exception.partial['versionId'], 'sbom')
+
+    def test_validation_before_writes(self):
+        self.client._write = Mock()
+        for kwargs in ({'environment_id': 'env'},
+                       {'environment_id': 'env', 'product': 'app'},
+                       {'product': 'app', 'name': ''}):
+            with self.assertRaises(WriteError):
+                self.client.create_version('1.0', **kwargs)
+        self.client._write.assert_not_called()
+
+    def test_parser(self):
+        args = create_parser().parse_args(['vers', 'create', '--prod', 'app', '--ver', '1'])
+        self.assertEqual(args.kind, 'application')
+        self.assertIsNone(args.env)
+        self.assertEqual(create_parser().parse_args(['vers', '--prod', 'app']).prod, 'app')
+
+    def test_environment_defaults_and_pagination(self):
+        client = LynkAPIClient(SimpleNamespace())
+        client._make_request = Mock(side_effect=[
+            {'data': {'organization': {'projectGroups': {'nodes': [{'id': 'other', 'name': 'app-other'}],
+                'pageInfo': {'hasNextPage': True, 'endCursor': 'next'}}}}},
+            {'data': {'organization': {'projectGroups': {'nodes': [{'id': 'p', 'name': 'app'}]}}}},
+            {'data': {'organization': {'projectGroups': {'nodes': [{'projects': {
+                'nodes': [{'id': 'env', 'name': 'default'}]}}]}}}}])
+        self.assertEqual(client.write_environment('app')['id'], 'env')
+        self.assertEqual(client._make_request.call_args_list[1].args[1]['after'], 'next')

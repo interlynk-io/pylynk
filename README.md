@@ -237,3 +237,21 @@ Returns the product ID and the backend-created `default`, `development`, and
 API and permission errors exit nonzero. The backend currently requires a human-user
 credential for product creation (`HUMAN_USER_REQUIRED` for API keys); this CLI does
 not bypass that restriction.
+
+### Create versions without an upload
+
+```bash
+pylynk vers create --prod "my-app" --ver "1.0.0"
+pylynk vers create --prod "my-app" --env production --ver "1.0.0"
+pylynk vers create --prod "my-app" --ver "1.0.0" --name "my-app-server" --kind application
+pylynk vers create --envId ENV_ID --ver "1.0.0" --name "my-app" --output json
+```
+
+Environment defaults to `default`; the primary component defaults to the product
+name and `application` kind. Creates a CycloneDX JSON SBOM and then its primary
+component. Returns version/SBOM, environment, and primary-component IDs. If primary
+component creation fails, exits nonzero and prints the recoverable SBOM ID (also
+in a JSON `partial` result). Do not blindly retry creation after a partial failure.
+A product ID identifies the container; an environment ID identifies a project;
+a version ID identifies an SBOM. Names must resolve uniquely. Name and ID selectors
+for the same target cannot be combined.

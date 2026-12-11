@@ -145,3 +145,16 @@ mutation CreateProduct($input: ProjectGroupCreateInput!) {
   }
 }
 """
+
+
+SBOM_CREATE = """
+mutation CreateVersion($input: SbomCreateInput!) {
+  sbomCreate(input: $input) { sbom { id } errors }
+}
+"""
+
+COMPONENT_CREATE = """
+mutation CreateComponent($input: ComponentCreateInput!) {
+  componentCreate(input: $input) { component { id name version } errors }
+}
+"""

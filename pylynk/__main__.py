@@ -70,6 +70,9 @@ def main():
     parser = create_parser()
     args = parser.parse_args()
     
+    if args.subcommand == 'vers' and not getattr(args, 'write_action', None) and not args.prod:
+        parser.error('vers requires --prod when listing versions')
+
     # Create configuration
     config = Config(args)
     

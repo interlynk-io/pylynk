@@ -6,7 +6,11 @@ from pylynk.api.writes import WriteError
 
 def execute(client, args):
     try:
-        result = client.create_product(args.name, args.description)
+        if args.subcommand == 'prods':
+            result = client.create_product(args.name, args.description)
+        elif args.subcommand == 'vers':
+            result = client.create_version(args.ver, args.prod, args.env,
+                                           args.envId, args.name, args.kind)
     except WriteError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         if exc.partial:

@@ -271,10 +271,24 @@ Examples:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         parents=[_create_base_parser()]
     )
-    add_product_arguments(vers_parser)
+    add_product_arguments(vers_parser, required=False)
     add_environment_argument(vers_parser)
     add_output_format_group(vers_parser)
     add_human_time_argument(vers_parser)
+    version_actions = vers_parser.add_subparsers(dest='write_action')
+    version_create = version_actions.add_parser(
+        'create', help='Create a version without uploading an SBOM',
+        epilog='Example: pylynk vers create --prod my-app --ver 1.0.0',
+        parents=[_create_base_parser()])
+    target = version_create.add_mutually_exclusive_group(required=True)
+    target.add_argument('--prod', help='Product name')
+    target.add_argument('--envId', help='Environment ID (requires --name)')
+    version_create.add_argument('--env', help='Environment name (default: default)')
+    version_create.add_argument('--ver', required=True, help='New version label')
+    version_create.add_argument('--name', help='Primary component name (default: product name)')
+    version_create.add_argument('--kind', default='application', help='Component kind (default: application)')
+    add_output_format_group(version_create, include_csv=False)
+
 
     # Status command
     status_epilog = '''

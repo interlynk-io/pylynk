@@ -1,5 +1,5 @@
 """Explicit write operations; failures retain any recoverable partial result."""
-from pylynk.api import mutations
+from pylynk.api import mutations, queries
 
 
 class WriteError(ValueError):
@@ -31,3 +31,72 @@ class WriteOperations:
             inputs['description'] = description
         return self._write(mutations.PRODUCT_CREATE, 'CreateProduct',
                            'projectGroupCreate', 'projectGroup', inputs)
+
+    def _read(self, query, operation, variables):
+        response = self._make_request(query, variables, operation)
+        if not response or response.get('errors') or not response.get('data'):
+            raise WriteError(f"{operation}: {response or 'request failed'}")
+        return response['data']
+
+    def _connection(self, query, operation, variables, extract):
+        nodes, after = [], None
+        while True:
+            data = self._read(query, operation, dict(variables, after=after))
+            connection = extract(data)
+            if not connection:
+                raise WriteError(f"{operation}: no accessible results")
+            nodes.extend(connection.get('nodes') or [])
+            page = connection.get('pageInfo') or {}
+            if not page.get('hasNextPage'):
+                return nodes
+            cursor = page.get('endCursor')
+            if not cursor or cursor == after:
+                raise WriteError(f"{operation}: invalid pagination cursor")
+            after = cursor
+
+    @staticmethod
+    def _unique(matches, description):
+        if len(matches) != 1:
+            candidates = ', '.join(str(item) for item in matches)
+            raise WriteError(f"Expected one {description}; found {len(matches)}. {candidates}")
+        return matches[0]
+
+    def write_environment(self, product, environment=None):
+        if not product or not product.strip():
+            raise WriteError("Product name is required")
+        products = self._connection(
+            queries.WRITE_PRODUCTS, 'WriteProducts', {'name': product},
+            lambda data: (data.get('organization') or {}).get('projectGroups'))
+        selected = self._unique([p for p in products if p['name'] == product],
+                                f"product named {product!r}")
+        environments = self._connection(
+            queries.WRITE_ENVIRONMENTS, 'WriteEnvironments', {'id': selected['id']},
+            lambda data: next(iter((data.get('organization') or {}).get(
+                'projectGroups', {}).get('nodes') or []), {}).get('projects'))
+        name = environment if environment is not None else 'default'
+        return self._unique([e for e in environments if e['name'].lower() == name.lower()],
+                            f"environment named {name!r}")
+
+    def create_version(self, version, product=None, environment=None,
+                       environment_id=None, name=None, kind='application'):
+        if not version or not version.strip() or not kind or not kind.strip():
+            raise WriteError("Version and component kind must not be blank")
+        if environment_id and (product is not None or environment is not None):
+            raise WriteError("Use --envId or --prod [--env], not both")
+        component_name = name if name is not None else product
+        if not component_name or not component_name.strip():
+            raise WriteError("Component name is required with --envId")
+        if not environment_id:
+            environment_id = self.write_environment(product, environment)['id']
+        sbom = self._write(mutations.SBOM_CREATE, 'CreateVersion', 'sbomCreate', 'sbom',
+                           {'projectId': environment_id, 'spec': 'cyclonedx', 'format': 'json'})
+        try:
+            component = self._write(
+                mutations.COMPONENT_CREATE, 'CreateComponent', 'componentCreate', 'component',
+                {'sbomId': sbom['id'], 'name': component_name, 'kind': kind,
+                 'version': version, 'primary': True})
+        except WriteError as exc:
+            raise WriteError(f"Version SBOM {sbom['id']} created, but primary component failed: {exc}",
+                             partial={'versionId': sbom['id'], 'environmentId': environment_id}) from exc
+        return {'versionId': sbom['id'], 'environmentId': environment_id,
+                'primaryComponentId': component['id'], 'version': version}

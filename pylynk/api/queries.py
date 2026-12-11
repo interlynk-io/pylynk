@@ -457,3 +457,30 @@ query GetSbomPolicyGate($sbomId: Uuid!, $failOn: PolicyGateFailOnEnum, $policyId
   }
 }
 """
+
+
+WRITE_PRODUCTS = """
+query WriteProducts($name: String!, $after: String) {
+  organization {
+    projectGroups(search: $name, first: 100, after: $after) {
+      nodes { id name }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"""
+
+WRITE_ENVIRONMENTS = """
+query WriteEnvironments($id: ID!, $after: String) {
+  organization {
+    projectGroups(ids: [$id], first: 1) {
+      nodes {
+        projects(first: 100, after: $after) {
+          nodes { id name sboms { id primaryComponent { version } } }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }
+}
+"""
