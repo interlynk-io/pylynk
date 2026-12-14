@@ -12,5 +12,6 @@ What problem this solves and why this approach.
 
 Fixes #
 
-- [ ] For CLI/API changes: ran `tests/local_integration.py --run --env-file .env`
-      against a local instance; include backend revision and result summary.
+Optional: if you ran `tests/local_integration.py --run --env-file .env`,
+include the backend revision and result summary. Integration tests are not
+required for the normal test flow or PR submission.

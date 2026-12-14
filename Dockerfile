@@ -1,6 +1,6 @@
 # Multi-stage build for smaller image
 # Build stage
-FROM python:3.13.2-alpine AS builder
+FROM python:3.15.3-alpine AS builder
 
 WORKDIR /app
 
@@ -12,7 +12,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --user -r requirements.txt
 
 # Runtime stage
-FROM python:3.13.2-alpine
+FROM python:3.15.3-alpine
 
 # Create non-root user
 RUN adduser -D -h /app pylynk
@@ -30,7 +30,7 @@ COPY --chown=pylynk:pylynk pylynk/ ./pylynk/
 USER pylynk
 
 # Set Python path to find user-installed packages
-ENV PYTHONPATH=/home/pylynk/.local/lib/python3.13/site-packages
+ENV PYTHONPATH=/home/pylynk/.local/lib/python3.15/site-packages
 ENV PATH=/home/pylynk/.local/bin:$PATH
 
 # Set the entrypoint
