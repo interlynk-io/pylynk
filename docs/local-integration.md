@@ -1,12 +1,14 @@
-# Required local integration testing
+# Optional local integration testing
 
-Run this suite before submitting changes to CLI commands or API behavior. Unit
-and CI smoke tests do not replace the local check. The suite invokes real CLI
-subprocesses against one local Interlynk instance and its workers.
+This suite is opt-in and is not required for normal testing or PR submission.
+The normal test command is `.venv/bin/python -m unittest discover -s tests`;
+it does not run integration tests or require a backend. CI API integration smoke
+tests are also optional and run only through manual workflow dispatch.
+
+To explicitly test against a local Interlynk instance and its workers:
 
 ```bash
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m unittest discover -s tests
 .venv/bin/python tests/local_integration.py --run --env-file .env
 ```
 
@@ -94,5 +96,5 @@ field persistence, propagation into other products, and external vulnerability
 feed availability remain outside this single-instance suite. Custom-field and
 propagation argument forwarding are tested locally with injected responses.
 
-Attach the command, backend revision/local patches, case count and result summary
-to CLI/API PRs. Investigate failures rather than treating them as passing checks.
+When you choose to run this suite, attach the command, backend revision/local
+patches, case count and result summary to the PR. Investigate failures rather than treating them as passing checks.

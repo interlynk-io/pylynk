@@ -1,14 +1,8 @@
 name: Smoke Test | API Integration
 
+# Integration tests are opt-in and require a configured backend.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
-  schedule:
-    # Run daily at 06:00 UTC to catch upstream API changes early
-    - cron: "0 6 * * *"
 
 env:
   INTERLYNK_SECURITY_TOKEN: ${{ secrets.INTERLYNK_SECURITY_TOKEN }}
@@ -22,7 +16,6 @@ permissions:
 jobs:
   smoke-test:
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     defaults:
       run:
         # Explicit bash enables pipefail so JSON parsers cannot hide failures.

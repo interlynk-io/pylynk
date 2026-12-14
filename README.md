@@ -332,9 +332,20 @@ checked copies cannot both succeed. Without the option, repeated copies are allo
 The backend rejects self-links and indirect part cycles, including simultaneous
 opposite links. Duplicate part attachments return a validation error.
 
-## Local integration tests
+## Tests
 
-CLI/API changes require a local integration run using `.env`:
+Run the normal test suite without a backend:
+
+```bash
+.venv/bin/python -m unittest discover -s tests
+```
+
+CI runs this unit suite on pushes and pull requests. API integration smoke tests
+are optional and run only through the workflow’s manual dispatch.
+
+### Optional local integration tests
+
+To explicitly run local integration tests using `.env`:
 
 ```bash
 .venv/bin/python tests/local_integration.py --run --env-file .env
