@@ -52,7 +52,9 @@ def intercept(suite, responder):
     previous = getattr(suite, 'case_kind', 'live')
     suite.case_kind = 'injected'
     try:
-        yield dict(suite.env, INTERLYNK_API_URL=f'http://127.0.0.1:{server.server_port}/graphql'), calls
+        # Responders script calls by number; the platform notices request would shift them.
+        yield dict(suite.env, INTERLYNK_API_URL=f'http://127.0.0.1:{server.server_port}/graphql',
+                   PYLYNK_NO_NOTICES='1'), calls
         if errors:
             raise AssertionError('Local fixture handler failed: ' + '; '.join(errors))
     finally:

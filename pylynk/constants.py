@@ -17,6 +17,8 @@
 # API Configuration
 DEFAULT_API_URL = 'https://api.interlynk.io/lynkapi'
 API_TIMEOUT = 100
+# Platform notices must never hold up a command for long.
+NOTICES_TIMEOUT = 5
 
 # Environment Variables
 ENV_API_URL = 'INTERLYNK_API_URL'
@@ -29,6 +31,8 @@ ENV_CI = 'CI'
 
 # CI Metadata Inclusion Flag
 ENV_INCLUDE_CI_METADATA = 'PYLYNK_INCLUDE_CI_METADATA'
+# Set to 1 to skip fetching and printing platform notices.
+ENV_NO_NOTICES = 'PYLYNK_NO_NOTICES'
 
 # Default Values
 DEFAULT_ENVIRONMENT = 'default'

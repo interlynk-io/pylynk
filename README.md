@@ -166,6 +166,7 @@ See [docs/ci-cd.md](docs/ci-cd.md) for detailed CI/CD integration instructions.
 | `INTERLYNK_SECURITY_TOKEN` | Authentication token (required) |
 | `INTERLYNK_API_URL` | Override API endpoint (default: `https://api.interlynk.io/lynkapi`) |
 | `PYLYNK_INCLUDE_CI_METADATA` | Control CI metadata collection (`auto`/`true`/`false`) |
+| `PYLYNK_NO_NOTICES` | Set to `1` to hide Interlynk platform notices (scheduled maintenance, announcements). Otherwise each API command fetches them once (5 s timeout) and prints them on stderr before its own output; stdout is unchanged and a failed fetch prints nothing. |
 
 ## Debugging
 
