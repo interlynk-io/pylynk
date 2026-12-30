@@ -1,5 +1,6 @@
 """Local fault injection: forward untouched requests to the real local API."""
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
@@ -26,6 +27,16 @@ def intercept(suite, responder):
                 request = json.loads(raw)
             except (ValueError, UnicodeDecodeError):
                 request = {'operationName': 'uploadSbom', 'raw': raw}
+            if request.get('operationName') == 'PlatformNotices':
+                # Answered here as the API does with nothing to show, and kept out of `calls`,
+                # so responders that script calls by number stay in step.
+                now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+                body = json.dumps({'data': {'platformNotices': {'serverTime': now, 'notices': []}}}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(body)
+                return
             calls.append(request)
             try:
                 response = responder(request, len(calls))
@@ -52,9 +63,7 @@ def intercept(suite, responder):
     previous = getattr(suite, 'case_kind', 'live')
     suite.case_kind = 'injected'
     try:
-        # Responders script calls by number; the platform notices request would shift them.
-        yield dict(suite.env, INTERLYNK_API_URL=f'http://127.0.0.1:{server.server_port}/graphql',
-                   PYLYNK_NO_NOTICES='1'), calls
+        yield dict(suite.env, INTERLYNK_API_URL=f'http://127.0.0.1:{server.server_port}/graphql'), calls
         if errors:
             raise AssertionError('Local fixture handler failed: ' + '; '.join(errors))
     finally:
