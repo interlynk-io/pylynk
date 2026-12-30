@@ -1,5 +1,6 @@
 """Local fault injection: forward untouched requests to the real local API."""
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
@@ -26,6 +27,16 @@ def intercept(suite, responder):
                 request = json.loads(raw)
             except (ValueError, UnicodeDecodeError):
                 request = {'operationName': 'uploadSbom', 'raw': raw}
+            if request.get('operationName') == 'PlatformNotices':
+                # Answered here as the API does with nothing to show, and kept out of `calls`,
+                # so responders that script calls by number stay in step.
+                now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+                body = json.dumps({'data': {'platformNotices': {'serverTime': now, 'notices': []}}}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(body)
+                return
             calls.append(request)
             try:
                 response = responder(request, len(calls))

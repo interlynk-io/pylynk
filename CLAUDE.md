@@ -76,6 +76,7 @@ pylynk/
 
 - `INTERLYNK_SECURITY_TOKEN` - Required for authentication
 - `INTERLYNK_API_URL` - Override API endpoint (default: https://api.interlynk.io/lynkapi)
+- `PYLYNK_NO_NOTICES` - Set to `1` to skip platform notices. Otherwise `__main__.py` calls `utils/notices.print_notices` after `initialize_minimal()` for every API command: one `platformNotices` query (5 s timeout, not counted in API call stats), printed on stderr; any failure is silent (debug log only)
 
 ## Common Development Tasks
 

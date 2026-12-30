@@ -22,13 +22,13 @@ import sys
 import requests
 
 from pylynk.constants import (
-    API_TIMEOUT, DEFAULT_ENVIRONMENT,
+    API_TIMEOUT, NOTICES_TIMEOUT, DEFAULT_ENVIRONMENT,
     STATUS_NOT_STARTED, STATUS_IN_PROGRESS, STATUS_FINISHED,
     STATUS_COMPLETED, STATUS_UNKNOWN, STATUS_KEYS,
     GATE_STATUS_IN_PROGRESS, GATE_STATUS_ERROR, DEFAULT_GATE_POLL_INTERVAL
 )
 from pylynk.utils.validators import validate_file_exists, validate_boolean_flag, parse_boolean_flag
-from pylynk.api.queries import SBOM_CONTEXT, PRODUCTS_TOTAL_COUNT, PRODUCTS_LIST, PRODUCTS_LIST_LITE, SBOM_DOWNLOAD, SBOM_DOWNLOAD_NEW, VULNS_LIST, ATTRIBUTIONS_QUERY, ATTRIBUTIONS_WITH_TEXT_QUERY, PRODUCT_BY_NAME, VEX_STATUSES_LIST, VEX_JUSTIFICATIONS_LIST, CDX_RESPONSES_LIST, SBOM_POLICY_GATE
+from pylynk.api.queries import SBOM_CONTEXT, PRODUCTS_TOTAL_COUNT, PRODUCTS_LIST, PRODUCTS_LIST_LITE, SBOM_DOWNLOAD, SBOM_DOWNLOAD_NEW, VULNS_LIST, ATTRIBUTIONS_QUERY, ATTRIBUTIONS_WITH_TEXT_QUERY, PRODUCT_BY_NAME, VEX_STATUSES_LIST, VEX_JUSTIFICATIONS_LIST, CDX_RESPONSES_LIST, SBOM_POLICY_GATE, PLATFORM_NOTICES
 from pylynk.api.mutations import SBOM_UPLOAD, COMPONENT_VEX_UPDATE, COMPONENT_VEX_BULK_UPDATE
 
 
@@ -250,6 +250,38 @@ class LynkAPIClient(WriteOperations):
             logging.error("JSONDecodeError: %s", ex)
 
         return None
+
+    def fetch_platform_notices(self):
+        """
+        Fetch the platform notices visible now.
+
+        Unlike _make_request, a failure here is silent (debug log only) and
+        the call is not counted in the API call stats: notices are a courtesy
+        and must never change a command's output or result.
+
+        Returns:
+            dict: The platformNotices object ({serverTime, notices}), or None
+        """
+        try:
+            response = self._session.post(
+                self.config.api_url,
+                headers=self._get_headers(),
+                json={"query": PLATFORM_NOTICES, "operationName": "PlatformNotices"},
+                timeout=NOTICES_TIMEOUT
+            )
+            if response.status_code != 200:
+                logging.debug("Platform notices: status code %s", response.status_code)
+                return None
+            body = response.json()
+            if not isinstance(body, dict) or body.get("errors"):
+                logging.debug("Platform notices: GraphQL errors %s",
+                              body.get("errors") if isinstance(body, dict) else body)
+                return None
+            notices = (body.get("data") or {}).get("platformNotices")
+            return notices if isinstance(notices, dict) else None
+        except Exception as ex:  # pylint: disable=broad-except
+            logging.debug("Platform notices: request failed: %s", ex)
+            return None
 
     def _format_size(self, size_bytes):
         """Format bytes to human readable string."""

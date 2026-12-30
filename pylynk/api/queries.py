@@ -535,3 +535,18 @@ query GetSbomContext($sbomId: Uuid!) {
   }
 }
 """
+
+# Maintenance windows and announcements visible now (public; pylynk prints
+# them on stderr before each API command).
+PLATFORM_NOTICES = """
+query PlatformNotices {
+  platformNotices {
+    serverTime
+    notices {
+      __typename id kind status visibleFrom visibleUntil withdrawnAt description
+      ... on MaintenanceNotice { startsAt endsAt }
+      ... on Announcement { title linkUrl hideAfter }
+    }
+  }
+}
+"""

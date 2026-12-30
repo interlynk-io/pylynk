@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pylynk.cli.parser import create_parser
 from pylynk.utils.config import Config
 from pylynk.api.client import LynkAPIClient
+from pylynk.utils.notices import print_notices
 from pylynk.cli.commands import products, versions, status, upload, download, version, vulns, report, vex, gate
 
 
@@ -94,6 +95,11 @@ def main():
 
     if not _require_version_target(args.subcommand, config):
         return 1
+
+    # Maintenance windows and announcements, on stderr, before the command's
+    # own work. Silent on any failure; PYLYNK_NO_NOTICES=1 skips the request.
+    if args.subcommand:
+        print_notices(api_client)
 
     if getattr(args, 'write_action', None):
         from pylynk.cli.commands import create
